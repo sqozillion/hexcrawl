@@ -718,12 +718,26 @@ bool inMap(ivec2 h){return h.x>=0&&h.y>=0&&float(h.x)<uDim.x&&float(h.y)<uDim.y;
 ivec2 nbOf(ivec2 h,int i){bool o=(h.x&1)==1;ivec2 d;
  if(i==0)d=o?ivec2(1,1):ivec2(1,0);else if(i==1)d=ivec2(0,1);else if(i==2)d=o?ivec2(-1,1):ivec2(-1,0);
  else if(i==3)d=o?ivec2(-1,0):ivec2(-1,-1);else if(i==4)d=ivec2(0,-1);else d=o?ivec2(1,0):ivec2(1,-1);return h+d;}`;
-const TILE_FS_HEAD='varying vec3 vW;\n'+TERR_FS_HEAD.slice(TERR_FS_HEAD.indexOf('\n')+1);
+const TILE_FS_HEAD='varying vec3 vW;\nuniform sampler2D uTer;\n'+TERR_FS_HEAD.slice(TERR_FS_HEAD.indexOf('\n')+1)+`
+vec2 vor(vec2 p){vec2 i=floor(p),f=fract(p);float d1=9.,d2=9.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),o=vec2(th(i+g),th(i+g+17.3));float d=length(g+o-f);if(d<d1){d2=d1;d1=d;}else if(d<d2)d2=d;}return vec2(d1,d2-d1);}`;
 const TILE_FS_BODY=`
  vec2 P=vW.xz;ivec2 H=hexOf(P);vec2 L=P-hexCtr(H);float best=-9.;int ei=0;
  for(int i=0;i<6;i++){float a=1.0471976*(float(i)+.5);float d=dot(L,vec2(cos(a),sin(a)));if(d>best){best=d;ei=i;}}
  float de=R3*.5-best;vec3 col=diffuseColor.rgb;
  if(inMap(H)){
+ {int ty=int(texelFetch(uTer,H,0).r*255.+.5);float px=length(fwidth(P));
+  float k1=1.-smoothstep(.02,.06,px),k2=1.-smoothstep(.008,.025,px);
+  float f1=tf(P*6.),f2=tn(P*31.)-.5,f3=tn(P*83.)-.5;
+  if(ty==0||ty==2||ty==5){float t=smoothstep(.7,.9,tn(P*47.+tf(P*5.)*3.));col*=.9+.2*f1+.16*f2*k1+.12*f3*k2;col=mix(col,col*1.2+vec3(.02,.04,0.),t*.5*k1);
+   if(ty==5){vec2 v=vor(P*7.);col=mix(col,col*.82,smoothstep(.06,.0,v.y)*.5*k1);}}
+  else if(ty==1){float st2=tn(vec2(P.x*70.,P.y*16.)+tf(P*4.)*5.);col*=.9+.1*f1+.2*(st2-.5)*k1+.08*f3*k2;}
+  else if(ty==3||ty==4){col*=.82+.28*f1+.18*f2*k1;float lt=smoothstep(.68,.8,tn(P*60.));col=mix(col,col*vec3(1.35,1.15,.8),lt*.45*k2);}
+  else if(ty==7||ty==10){float r=sin(dot(P,vec2(.8,.6))*30.+tf(P*2.5)*10.);col*=.94+.06*f1+.07*r*k1+.05*f3*k2;}
+  else if(ty==8){col*=.95+.06*f1+.05*f3*k2;col=mix(col,vec3(.96,.98,1.),smoothstep(.48,.6,tf(P*3.5+4.))*.85);}
+  else if(ty==9){col*=.88+.2*f1+.14*f2*k1;col=mix(col,vec3(.22,.3,.26)+.06*f2,smoothstep(.56,.62,tf(P*3.2+2.))*.9);}
+  else if(ty==12){vec2 v=vor(P*9.);col*=.9+.16*f1+.1*f3*k2;col=mix(col,col*.55,smoothstep(.05,.0,v.y)*k1);}
+  else if(ty==6){vec2 v=vor(P*6.);col*=.82+.3*v.x+.12*f2*k1;col=mix(col,col*.6,smoothstep(.05,.0,v.y)*k1);}
+  col*=1.+.07*smoothstep(.12,.05,de);}
  vec4 stx=texelFetch(uState,H,0);int rvb=int(stx.g*255.+.5),rdb=int(stx.b*255.+.5);float rvd=9.,rdd=9.;
  for(int i=0;i<6;i++){float a0=1.0471976*float(i),a1=a0+1.0471976,am=a0+.5235988;
   if(((rvb>>i)&1)==1){vec2 A=vec2(cos(a0),sin(a0)),B=vec2(cos(a1),sin(a1)),V=B-A;float t=clamp(dot(L-A,V)/dot(V,V),0.,1.);rvd=min(rvd,length(L-A-V*t));}
@@ -780,18 +794,17 @@ function build3T(){
   if(!d){if(rnd%4===0)put('cloud_big',x,z,.28,rot(1),'#9aa3a9',null,null,null,.75);continue}
   let dc=null;if(gmView()&&showFog&&d.s==='u')dc='#7d8580';else if(!gmView()&&d.s==='v')dc='#c4ccd0';
   const up=d.up.length>0,scatter=(names,n,s0,s1,rad,tint)=>{for(let i=0;i<n;i++){const a=rr(i*3)*Math.PI*2,rd=Math.sqrt(rr(i*3+1))*rad,px=x+Math.cos(a)*rd,pz=z+Math.sin(a)*rd;if(up&&Math.hypot(px-x,pz-z)<.42)continue;put(names[(rnd+i)%names.length],px,pz,s0+(s1-s0)*rr(i*3+2),rot(i+50),tint||dc)}};
-  const PINE=['q:Pine_1','q:Pine_2','q:Pine_4'],LEAFY=['q:CommonTree_1','q:CommonTree_3'],ROCK=['q:Rock_Medium_1','q:Rock_Medium_2','q:Rock_Medium_3'];
   switch(d.t){
-   case'forest':scatter([...PINE,LEAFY[0],PINE[0],LEAFY[1]],up?4:8,.075,.1,.7);scatter(['q:Bush_Common'],2,.1,.14,.72);break;
-   case'jungle':scatter(LEAFY,up?4:8,.08,.1,.72,dc||'#a9d48f');scatter(['q:Plant_1_Big','q:Fern_1','q:Plant_1_Big'],4,.07,.11,.75);break;
-   case'hills':scatter([PINE[1],'q:Bush_Common',ROCK[0]],3,.06,.09,.6);break;
-   case'mount':scatter(ROCK,3,.16,.24,.7);break;
-   case'swamp':scatter(['q:DeadTree_1'],1,.045,.06,.5);scatter(['q:Grass_Common_Tall'],4,.08,.12,.65);scatter(['waterplant_A','waterlily_A'],3,1.1,1.6,.6);break;
-   case'desert':scatter(ROCK,2,.09,.14,.65,dc||'#e2c79c');break;
-   case'tundra':scatter([PINE[2],ROCK[1],PINE[0]],3,.055,.08,.65,dc||'#dfe9e6');break;
-   case'waste':scatter(['q:DeadTree_3',ROCK[2],'q:DeadTree_1'],3,.035,.06,.65);break;
-   case'grass':scatter(['q:Grass_Common_Tall','q:Bush_Common'],up?1:3,.09,.13,.7);if(!up&&rnd%3===0)scatter([LEAFY[0]],2,.06,.08,.6);break;
-   case'plains':scatter(['q:Grass_Common_Tall','q:Bush_Common_Flowers','q:Grass_Common_Tall'],up?1:3,.08,.12,.7);if(rnd%4===0)scatter([ROCK[1]],1,.08,.11,.6);break;
+   case'forest':scatter(['tree_single_A','tree_single_B','trees_A_small','tree_single_A'],up?5:8,.55,.85,.72);break;
+   case'jungle':scatter(['trees_B_small','tree_single_B','trees_A_small'],up?6:10,.6,.9,.74,dc||'#9cc79a');break;
+   case'hills':scatter(['tree_single_A','rock_single_A'],2,.6,.9,.6);break;
+   case'mount':scatter(['rock_single_E','rock_single_C'],3,1.2,1.8,.7);break;
+   case'swamp':scatter(['waterplant_A','waterlily_A','tree_single_B','waterplant_A'],5,1,1.6,.65);break;
+   case'desert':scatter(['rock_single_A','rock_single_C'],3,1.1,1.6,.65);break;
+   case'tundra':scatter(['rock_single_E','tree_single_A'],3,.7,1.2,.65,dc||'#dbe6e2');break;
+   case'waste':scatter(['tree_single_A_cut','rock_single_C'],3,.8,1.3,.65);break;
+   case'grass':if(!up)scatter(['tree_single_A'],rnd%3===0?2:0,.6,.85,.6);break;
+   case'plains':scatter(['rock_single_A'],rnd%4===0?1:0,1,1.3,.6);break;
   }
   const v=variant(d.o),SL=[[0,0],[.36,.2],[-.36,.2],[0,-.4]],many=d.up.length>1;
   d.up.slice(0,4).forEach((u,j)=>{const[sx,sz]=many?SL[j]:[0,0],k2=many?.68:1;(UPM[u]?.(v,rnd)||[]).forEach(([n,a,b,s])=>put(n,x+sx+a*k2,z+sz+b*k2,s*k2,(rnd%6)*S6,dc))});
@@ -934,26 +947,23 @@ function build3M(){
   const rnd=((c*73856093)^(r*19349663))>>>0,pick=a=>a[rnd%a.length],rot=(rnd%6)*S6,jit=n=>((rnd>>n)&15)/15-.5;
   if(!d){const h=.3;hgt[k]=h;tops.push(['hex_grass',x,z,h,fogTop.clone()]);
    put('cloud_big',x+jit(1)*.2,h+.55,z+jit(5)*.2,.3,rot,'#aab3b9');if(rnd%3===0)put('cloud_small',x+.3,h+.75,z-.2,.3,rot,'#b8c0c5');continue}
-  const water=d.t==='sea'||d.t==='coast',h=water?.3:d.t==='mount'?.62:HM[d.t]??.48;hgt[k]=h;
+  const water=d.t==='sea'||d.t==='coast',h=water?.3:HM[d.t]??.48;hgt[k]=h;
   let tc=new THREE.Color(TOPC[d.t]||TOPC.none),dc=null;
   if(gmView()){if(showFog&&d.s==='u'){tc.lerp(dark,.55);dc='#7d8580'}else if(showFog&&d.s==='v'){tc.lerp(dark,.22);dc='#c9cfcb'}}
   else if(d.s==='v'){tc.lerp(haze,.35);dc='#c4ccd0'}
   tops.push(['hex_grass',x,z,water?(d.t==='sea'?.12:.21):h,water?tc.lerp(new THREE.Color(d.t==='sea'?'#3b5f63':'#cdb98a'),.75):tc]);
   const up=d.up.length>0,sm=up?.55:1,ox=up?-.32:0,oz=up?-.3:0;
   const deco=(n,s=1,dx=0,dz=0)=>put(n,x+dx,h,z+dz,TS*s,rot,dc);
-  const rr=n=>nHash(rnd,n),scatter=(names,n,s0,s1,rad,tint)=>{for(let i=0;i<n;i++){const a=rr(i*3)*Math.PI*2,rd=Math.sqrt(rr(i*3+1))*rad,px=x+Math.cos(a)*rd,pz=z+Math.sin(a)*rd;if(up&&Math.hypot(px-x,pz-z)<.42)continue;put(names[(rnd+i)%names.length],px,h,pz,s0+(s1-s0)*rr(i*3+2),rr(i+50)*Math.PI*2,tint||dc)}};
-  const PINE=['q:Pine_1','q:Pine_2','q:Pine_4'],LEAFY=['q:CommonTree_1','q:CommonTree_3'],ROCK=['q:Rock_Medium_1','q:Rock_Medium_2','q:Rock_Medium_3'];
   switch(d.t){
-   case'forest':scatter([...PINE,LEAFY[0],PINE[0],LEAFY[1]],up?4:8,.075,.1,.66);scatter(['q:Bush_Common'],2,.1,.14,.68);break;
-   case'jungle':scatter(LEAFY,up?4:8,.08,.1,.66,dc||'#a9d48f');scatter(['q:Plant_1_Big','q:Fern_1','q:Plant_1_Big'],4,.07,.11,.7);break;
-   case'hills':scatter([PINE[1],'q:Bush_Common',PINE[0],ROCK[0],'q:Bush_Common'],up?3:6,.06,.09,.66);break;
-   case'mount':{const R=up?[[-.4,-.3,.75]]:[[0,-.05,1],[-.42,.3,.7],[.45,.28,.75],[.1,.5,.55]];R.forEach(([a,b,k2],i)=>put(ROCK[(rnd+i)%3],x+a,h-.02,z+b,1,rr(i+9)*Math.PI*2,dc||'#b9b4ad',.23*k2,.34*k2,.23*k2));scatter([PINE[2]],up?0:2,.05,.065,.75);break;}
-   case'swamp':scatter(['q:DeadTree_1'],1,.045,.06,.5);scatter(['q:Grass_Common_Tall'],4,.08,.12,.62);scatter(['waterplant_A','waterlily_A'],3,1.1,1.6,.58);break;
-   case'desert':scatter(ROCK,2,.09,.14,.6,dc||'#e2c79c');break;
-   case'tundra':scatter([PINE[2],ROCK[1],PINE[0]],3,.055,.08,.6,dc||'#dfe9e6');break;
-   case'waste':scatter(['q:DeadTree_3',ROCK[2],'q:DeadTree_1'],3,.035,.06,.6);break;
-   case'grass':scatter(['q:Grass_Common_Tall','q:Bush_Common'],up?1:3,.09,.13,.66);if(!up&&rnd%3===0)scatter([LEAFY[0]],2,.06,.08,.55);break;
-   case'plains':scatter(['q:Grass_Common_Tall','q:Bush_Common_Flowers','q:Grass_Common_Tall'],up?1:3,.08,.12,.66);if(rnd%4===0)scatter([ROCK[1]],1,.08,.11,.55);break;
+   case'forest':deco(up?'trees_A_small':pick(['trees_A_medium','trees_B_medium']),sm,ox,oz);break;
+   case'jungle':deco(up?'trees_B_small':pick(['trees_A_large','trees_B_large']),sm,ox,oz);break;
+   case'hills':deco(pick(['hills_A','hills_B','hills_C','hills_A_trees']),up?.5:.95,ox,oz);break;
+   case'mount':deco(pick(['mountain_A','mountain_B','mountain_C','mountain_A_grass_trees']),up?.5:.95,ox,oz);break;
+   case'swamp':deco('waterplant_A',1.6,.3,.2);deco('waterlily_A',2,-.25,.3);deco('tree_single_B',.8,-.3,-.25);break;
+   case'desert':deco('rock_single_A',1.4,.35,.2);deco('rock_single_C',1.2,-.3,-.25);break;
+   case'tundra':deco('rock_single_E',1.3,.3,-.2);deco('tree_single_A',.8,-.3,.25);break;
+   case'waste':deco('tree_single_A_cut',.9,.25,.2);deco('rock_single_C',1.3,-.3,-.15);break;
+   case'grass':if(!up&&rnd%3===0)deco('tree_single_A',.8,jit(2)*.6,jit(6)*.6);break;
   }
   const v=variant(d.o),SL=[[0,0],[.36,.2],[-.36,.2],[0,-.4]],many=d.up.length>1;
   d.up.slice(0,4).forEach((u,j)=>{const[sx,sz]=many?SL[j]:[0,0],k2=many?.68:1;(UPM[u]?.(v,rnd)||[]).forEach(([n,a,b,s])=>put(n,x+sx+a*k2,h,z+sz+b*k2,s*k2,rot,dc))});
@@ -1009,13 +1019,13 @@ function build3M(){
 }
 // Per-hex lookups shared by the tile-top and water shaders: owner colour, exploration + river/road bits + water depth.
 function hexUniforms(cols,rows){
- const own=new Uint8Array(cols*rows*4),st=new Uint8Array(cols*rows*4),cc=new THREE.Color();
+ const own=new Uint8Array(cols*rows*4),st=new Uint8Array(cols*rows*4),ter=new Uint8Array(cols*rows*4),cc=new THREE.Color(),TI=Object.fromEntries(TERR.map((t,i)=>[t[0],i]));
  for(let c=0;c<cols;c++)for(let r=0;r<rows;r++){const d=view(c+'_'+r),i=(r*cols+c)*4,f=d&&fac(d.o);
   if(f){cc.set(f.color);own[i]=cc.r*255;own[i+1]=cc.g*255;own[i+2]=cc.b*255;own[i+3]=255}
-  st[i]=!d?0:d.s==='e'?255:d.s==='v'?128:0;if(d){st[i+1]=d.rv.reduce((m,b)=>m|1<<b,0);st[i+2]=d.rd.reduce((m,b)=>m|1<<b,0);st[i+3]=d.t==='sea'?255:d.t==='coast'?110:0}}
+  st[i]=!d?0:d.s==='e'?255:d.s==='v'?128:0;if(d){st[i+1]=d.rv.reduce((m,b)=>m|1<<b,0);st[i+2]=d.rd.reduce((m,b)=>m|1<<b,0);st[i+3]=d.t==='sea'?255:d.t==='coast'?110:0;ter[i]=TI[d.t]??0}else ter[i]=255}
  const mk=a=>{const t=new THREE.DataTexture(a,cols,rows,THREE.RGBAFormat);t.needsUpdate=true;return t};
- const sel3=sel&&inb(...pk(sel))?pk(sel):[-9,-9],uni=T3.uni||(T3.uni={uTime:{value:0}});uni.uOwn?.value.dispose();uni.uState?.value.dispose();uni.uCol?.value.dispose();delete uni.uCol;
- return Object.assign(uni,{uOwn:{value:mk(own)},uState:{value:mk(st)},uDim:{value:new THREE.Vector2(cols,rows)},uOff:{value:new THREE.Vector2((cols-1)*.75,R3*(rows+.5)/2)},uSel:{value:new THREE.Vector2(sel3[0],sel3[1])},uGM:{value:gmView()?1:0},uFog:{value:showFog?1:0},uGrid:{value:showIds?1:.35},uSun:{value:T3.sun.position.clone().normalize()}});
+ const sel3=sel&&inb(...pk(sel))?pk(sel):[-9,-9],uni=T3.uni||(T3.uni={uTime:{value:0}});uni.uOwn?.value.dispose();uni.uState?.value.dispose();uni.uCol?.value.dispose();delete uni.uCol;uni.uTer?.value.dispose();
+ return Object.assign(uni,{uOwn:{value:mk(own)},uState:{value:mk(st)},uTer:{value:mk(ter)},uDim:{value:new THREE.Vector2(cols,rows)},uOff:{value:new THREE.Vector2((cols-1)*.75,R3*(rows+.5)/2)},uSel:{value:new THREE.Vector2(sel3[0],sel3[1])},uGM:{value:gmView()?1:0},uFog:{value:showFog?1:0},uGrid:{value:showIds?1:.35},uSun:{value:T3.sun.position.clone().normalize()}});
 }
 function waterPlane(cols,rows,uni,y){
  const W=cols*1.5+.6,D=R3*(rows+.5)+.2,g=new THREE.PlaneGeometry(W,D,1,1);g.rotateX(-Math.PI/2);
