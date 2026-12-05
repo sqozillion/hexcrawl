@@ -239,9 +239,12 @@ function cleanHex(d){
  return {t:TC[d.t]?d.t:'none',o:str(d.o,24),s:SN[d.s]?d.s:'u',up:Array.isArray(d.up)?UPS.map(u=>u[0]).filter(u=>d.up.includes(u)):[],w:sides(d.w),rv:sides(d.rv),rd:sides(d.rd),n:str(d.n,60),rg:str(d.rg,24),pn:str(d.pn,5000),gn:str(d.gn,5000)};
 }
 function cleanParty(p){const k=typeof p?.k==='string'&&/^\d+_\d+$/.test(p.k)?p.k:'';return {k,trail:Array.isArray(p?.trail)?p.trail.filter(t=>typeof t==='string'&&/^\d+_\d+$/.test(t)).slice(-40):[]}}
-function redact(g){if(!g||g.s==='u')return null;const p={t:g.t,o:g.o,s:g.s,up:g.up,w:g.w,rv:g.rv,rd:g.rd,n:g.n,rg:g.rg};p.pn=g.pn;return p}
+function redact(g){if(!g||g.s==='u')return null;const far=g.s==='v',p={t:g.t,o:g.o,s:g.s,up:far?[]:g.up,w:far?[]:g.w,rv:g.rv,rd:g.rd,n:g.n,rg:g.rg};p.pn=g.pn;return p}
 const gmView=()=>isGM&&!preview;
-function view(k){if(gmView())return H[k]||BLANK;if(isGM)return redact(H[k]);return H[k]||null}
+function view(k){if(gmView())return H[k]||BLANK;if(isGM)return redact(H[k]);const d=H[k];return !d?null:d.s==='v'&&(d.up.length||d.w.length)?{...d,up:[],w:[]}:d}
+// visible-from-afar hexes are drawn in greyscale (players always, GM when shading is on)
+const greyV=d=>!!d&&d.s==='v'&&(!gmView()||showFog);
+const greyHex=h=>{const n=parseInt(h.slice(1),16),l=Math.round(.299*(n>>16)+.587*(n>>8&255)+.114*(n&255));const q=v=>Math.max(0,Math.min(255,v)).toString(16).padStart(2,'0');return '#'+q(l-4)+q(l)+q(l+6)};
 
 /* ---------- geometry ---------- */
 const pk=k=>k.split('_').map(Number);
@@ -268,10 +271,10 @@ function draw(){
   const k=c+'_'+r,[x,y]=ctr(c,r),d=view(k),pts=poly(x,y,1);
   if(!d){a+=`<polygon data-k="${k}" points="${pts}" class="fogp"/>`}
   else{
-   a+=`<polygon data-k="${k}" points="${pts}" fill="${TC[d.t].col}"/>`;
+   const gv=greyV(d);a+=`<polygon data-k="${k}" points="${pts}" fill="${gv?greyHex(TC[d.t].col):TC[d.t].col}"/>`;
    if(det&&d.t!=='none'){const z=d.up.length?S*.6:S*.84;a+=`<use href="#g-${d.t}" x="${r1(x-z/2)}" y="${r1(y-S*.5)}" width="${r1(z)}" height="${r1(z)}" class="gl" pointer-events="none"/>`}
    const f=fac(d.o);
-   if(f){tint+=`<polygon points="${pts}" fill="${f.color}"/>`;
+   if(f){if(!gv)tint+=`<polygon points="${pts}" fill="${f.color}"/>`;
     for(let i=0;i<6;i++){const n=nbk(c,r,i),nd=n?view(n):null;if(!nd||nd.o!==d.o){const[p,q]=edge(x,y,i,.87);bor+=`<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}" stroke="${f.color}"/>`}}}
    const g=reg(d.rg);
    if(g){const R=rsum[g.id]||(rsum[g.id]={x:0,y:0,n:0});R.x+=x;R.y+=y;R.n++;
@@ -455,7 +458,7 @@ function renderInsp(){
  if(!sel){
   const any=Object.keys(H).length;
   el.innerHTML=`<h3>Hex details</h3><p class="mute">${gmView()?'Choose a hex to edit it, or pick a brush and paint across the map.':(!isGM&&!any?'The GM has not revealed any of the map yet.':'Tap a hex to see what the party knows about it.')}</p>
-  <h3>Key</h3><div class="leg"><div><svg width="22" height="20" viewBox="-11 -10 22 20"><polygon points="${hexPts(9)}" fill="#a5c973" stroke="rgba(0,0,0,.3)"/></svg>Explored</div><div><svg width="22" height="20" viewBox="-11 -10 22 20"><polygon points="${hexPts(9)}" fill="#a5c973" stroke="rgba(0,0,0,.3)"/><polygon points="${hexPts(9)}" fill="url(#hv)"/></svg>Visible, seen from afar</div><div><svg width="22" height="20" viewBox="-11 -10 22 20"><polygon points="${hexPts(9)}" class="fogp" style="fill:var(--fog)"/></svg>Unexplored</div><div><svg width="22" height="22" viewBox="0 0 24 26"><use href="#party" width="24" height="26"/></svg>The party</div></div>`;
+  <h3>Key</h3><div class="leg"><div><svg width="22" height="20" viewBox="-11 -10 22 20"><polygon points="${hexPts(9)}" fill="#a5c973" stroke="rgba(0,0,0,.3)"/></svg>Explored</div><div><svg width="22" height="20" viewBox="-11 -10 22 20"><polygon points="${hexPts(9)}" fill="${greyHex('#a5c973')}" stroke="rgba(0,0,0,.3)"/><polygon points="${hexPts(9)}" fill="url(#hv)"/></svg>Visible, seen from afar</div><div><svg width="22" height="20" viewBox="-11 -10 22 20"><polygon points="${hexPts(9)}" class="fogp" style="fill:var(--fog)"/></svg>Unexplored</div><div><svg width="22" height="22" viewBox="0 0 24 26"><use href="#party" width="24" height="26"/></svg>The party</div></div>`;
   return;
  }
  const[c,r]=pk(sel),id=label(c,r);
@@ -678,7 +681,7 @@ function hexAt3(x,z){ // world xz -> [col,row] (flat-top, odd columns shifted do
 function segDist(px,pz,ax,az,bx,bz){const vx=bx-ax,vz=bz-az,t=Math.max(0,Math.min(1,((px-ax)*vx+(pz-az)*vz)/(vx*vx+vz*vz)));return Math.hypot(px-ax-vx*t,pz-az-vz*t)}
 function terrainField(){
  const{cols,rows}=cfg,S6=Math.PI/3,cache={};
- const info=(c,r)=>{if(!inb(c,r))return null;const k=c+'_'+r;if(k in cache)return cache[k];const d=view(k),[x,z]=P3(c,r);const tt=d?(TT[d.t]||TT.none):FOGT,cl=new THREE.Color(tt.c);return cache[k]={d,x,z,t:tt,cr:cl.r,cg:cl.g,cb:cl.b}};
+ const info=(c,r)=>{if(!inb(c,r))return null;const k=c+'_'+r;if(k in cache)return cache[k];const d=view(k),[x,z]=P3(c,r);const tt=d?(TT[d.t]||TT.none):FOGT,cl=new THREE.Color(greyV(d)?greyHex(tt.c):tt.c);return cache[k]={d,x,z,t:tt,cr:cl.r,cg:cl.g,cb:cl.b}};
  const near=(x,z)=>{const[c,r]=hexAt3(x,z),out=[];const a=info(c,r);if(a)out.push(a);if(inb(c,r))for(let i=0;i<6;i++){const k=nbk(c,r,i);if(k){const[nc,nr]=pk(k);out.push(info(nc,nr))}}return out};
  // Each hex is its own plateau. Blending uses a hex-shaped distance with a sharp falloff, so the land steps
  // up and down at hex edges (rock shows on the steep faces) instead of melting into its neighbours.
@@ -797,7 +800,7 @@ function build3T(){
   const k=c+'_'+r,d=view(k),[x,z]=P3(c,r);keys.push(k);curK=k;
   const rnd=((c*73856093)^(r*19349663))>>>0,rr=n=>nHash(rnd,n),rot=n=>rr(n)*Math.PI*2;
   if(!d){if(rnd%4===0)put('cloud_big',x,z,.28,rot(1),'#9aa3a9',null,null,null,.75);continue}
-  let dc=null;if(gmView()&&showFog&&d.s==='u')dc='#7d8580';else if(!gmView()&&d.s==='v')dc='#c4ccd0';
+  let dc=null;if(gmView()&&showFog&&d.s==='u')dc='#7d8580';else if(greyV(d))dc='G';
   const up=d.up.length>0,scatter=(names,n,s0,s1,rad,tint)=>{for(let i=0;i<n;i++){const a=rr(i*3)*Math.PI*2,rd=Math.sqrt(rr(i*3+1))*rad,px=x+Math.cos(a)*rd,pz=z+Math.sin(a)*rd;if(up&&Math.hypot(px-x,pz-z)<.42)continue;put(names[(rnd+i)%names.length],px,pz,s0+(s1-s0)*rr(i*3+2),rot(i+50),tint||dc)}};
   switch(d.t){
    case'forest':scatter(['tree_single_A','tree_single_B','trees_A_small','tree_single_A'],up?5:8,.55,.85,.72);break;
@@ -844,7 +847,7 @@ function build3T(){
  const own=new Uint8Array(cols*rows*4),st=new Uint8Array(cols*rows*4),tc=new Uint8Array(cols*rows*4),cc=new THREE.Color();
  for(let c=0;c<cols;c++)for(let r=0;r<rows;r++){const d=view(c+'_'+r),i=(r*cols+c)*4,f=d&&fac(d.o);
   if(f){cc.set(f.color);own[i]=cc.r*255;own[i+1]=cc.g*255;own[i+2]=cc.b*255;own[i+3]=255}
-  st[i]=!d?0:d.s==='e'?255:d.s==='v'?128:0;if(d){st[i+1]=d.rv.reduce((m,b)=>m|1<<b,0);st[i+2]=d.rd.reduce((m,b)=>m|1<<b,0)}cc.set(d?(TT[d.t]||TT.none).c:FOGT.c);tc[i]=cc.r*255;tc[i+1]=cc.g*255;tc[i+2]=cc.b*255;tc[i+3]=Math.max(0,Math.min(255,(field.base(c,r)+.5)*170))}
+  st[i]=!d?0:d.s==='e'?255:d.s==='v'?128:0;if(d){st[i+1]=d.rv.reduce((m,b)=>m|1<<b,0);st[i+2]=d.rd.reduce((m,b)=>m|1<<b,0)}cc.set(d?(greyV(d)?greyHex((TT[d.t]||TT.none).c):(TT[d.t]||TT.none).c):FOGT.c);tc[i]=cc.r*255;tc[i+1]=cc.g*255;tc[i+2]=cc.b*255;tc[i+3]=Math.max(0,Math.min(255,(field.base(c,r)+.5)*170))}
  const mkTex=a=>{const t=new THREE.DataTexture(a,cols,rows,THREE.RGBAFormat);t.needsUpdate=true;return t};
  const sel3=sel&&inb(...pk(sel))?pk(sel):[-9,-9];
  const uni=T3.uni||(T3.uni={uTime:{value:0}});uni.uOwn?.value.dispose();uni.uState?.value.dispose();uni.uCol?.value.dispose();
@@ -877,10 +880,10 @@ function build3T(){
   const wmesh=new THREE.Mesh(wg,wm);wmesh.position.y=-.005;world.add(wmesh)}
  // props
  const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),Y=new THREE.Vector3(0,1,0),pos=new THREE.Vector3(),scl=new THREE.Vector3(),col=new THREE.Color(),WH=new THREE.Color(1,1,1);
- const by={},top={};plan.forEach(p=>(by[p[0]]||(by[p[0]]=[])).push(p));
- for(const n in by){const list=by[n],cloud=n.startsWith('cloud');
-  for(const part of MD[n].parts){const im=new THREE.InstancedMesh(part,part.userData.mat||MDmat,list.length);if(part.userData.depth)im.customDepthMaterial=part.userData.depth;im.castShadow=!cloud;im.receiveShadow=true;im.userData.keep=true;
-   list.forEach(([,x,z,s,ry,c,sx,sy,sz,yo,,ya],j)=>{const y=(ya!=null?ya:Math.max(0,hAt(x,z)))+yo-(cloud?0:.02);pos.set(x,y,z);q.setFromAxisAngle(Y,ry);scl.set(sx??s,sy??s,sz??s);m4.compose(pos,q,scl);im.setMatrixAt(j,m4);im.setColorAt(j,c?col.set(c):WH)});
+ const by={},top={};plan.forEach(p=>{const b=p[0]+(p[5]==='G'?'|G':'');(by[b]||(by[b]=[])).push(p)});
+ for(const b in by){const list=by[b],n=b.split('|')[0],gy=b!==n,cloud=n.startsWith('cloud');
+  for(const part of MD[n].parts){const im=new THREE.InstancedMesh(part,greyMat(part.userData.mat||MDmat,gy),list.length);if(part.userData.depth)im.customDepthMaterial=part.userData.depth;im.castShadow=!cloud;im.receiveShadow=true;im.userData.keep=true;
+   list.forEach(([,x,z,s,ry,c,sx,sy,sz,yo,,ya],j)=>{const y=(ya!=null?ya:Math.max(0,hAt(x,z)))+yo-(cloud?0:.02);pos.set(x,y,z);q.setFromAxisAngle(Y,ry);scl.set(sx??s,sy??s,sz??s);m4.compose(pos,q,scl);im.setMatrixAt(j,m4);im.setColorAt(j,c&&c!=='G'?col.set(c):WH)});
    im.instanceMatrix.needsUpdate=true;if(im.instanceColor)im.instanceColor.needsUpdate=true;world.add(im)}}
  const hgt={};keys.forEach(k=>{const[x,z]=P3(...pk(k));hgt[k]=Math.max(0,hAt(x,z))});
  plan.forEach(([n,x,z,s,,,,sy,,yo,kk])=>{if(n.startsWith('cloud')||n.startsWith('wall_')||!n.startsWith('building'))return;const t=Math.max(0,hAt(x,z))+MD[n].box.max.y*(sy??s);if(!(t<top[kk]))top[kk]=t});
@@ -920,6 +923,8 @@ function loadModel(name){
  })();
  return MDload[name];
 }
+// greyscale copy of a prop material, for hexes only seen from afar
+const GREY=new WeakMap();function greyMat(m,on){if(!on)return m;if(!GREY.has(m)){const g=m.clone();g.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <dithering_fragment>','#include <dithering_fragment>\ngl_FragColor.rgb=vec3(dot(gl_FragColor.rgb,vec3(.299,.587,.114)))*vec3(.98,1.,1.03);')};g.customProgramCacheKey=()=>'grey';GREY.set(m,g)}return GREY.get(m)}
 const VARS=[['red',8],['yellow',50],['green',125],['blue',215]];
 function variant(id){const f=fac(id);if(!f)return'yellow';const c=new THREE.Color(f.color),hsl={};c.getHSL(hsl);const h=hsl.h*360;let best='yellow',bd=1e9;for(const[n,v]of VARS){const d=Math.min(Math.abs(h-v),360-Math.abs(h-v));if(d<bd){bd=d;best=n}}return best}
 const TOPC={none:'#8f8d86',plains:'#c8d27a',grass:'#93c66a',forest:'#74ae5c',jungle:'#559c50',hills:'#b6b26c',mount:'#9b958a',desert:'#e4ca8a',tundra:'#e2eaec',swamp:'#7c9762',coast:'#86c3d9',sea:'#4f97c4',waste:'#a68d76'};
@@ -956,6 +961,7 @@ function build3M(){
   let tc=new THREE.Color(TOPC[d.t]||TOPC.none),dc=null;
   if(gmView()){if(showFog&&d.s==='u'){tc.lerp(dark,.55);dc='#7d8580'}else if(showFog&&d.s==='v'){tc.lerp(dark,.22);dc='#c9cfcb'}}
   else if(d.s==='v'){tc.lerp(haze,.35);dc='#c4ccd0'}
+  if(greyV(d)){const l=tc.r*.299+tc.g*.587+tc.b*.114;tc.setRGB(l*.98,l,l*1.03);dc='G'}
   tops.push(['hex_grass',x,z,water?(d.t==='sea'?.12:.21):h,water?tc.lerp(new THREE.Color(d.t==='sea'?'#3b5f63':'#cdb98a'),.75):tc]);
   const up=d.up.length>0,sm=up?.55:1,ox=up?-.32:0,oz=up?-.3:0;
   const deco=(n,s=1,dx=0,dz=0)=>put(n,x+dx,h,z+dz,TS*s,rot,dc);
@@ -1004,10 +1010,10 @@ function build3M(){
   }
  }
  // decorations, buildings, walls, clouds
- const by={};plan.forEach(p=>(by[p[0]]||(by[p[0]]=[])).push(p));
- for(const n in by){const list=by[n],cloud=n.startsWith('cloud');
-  for(const part of MD[n].parts){const im=new THREE.InstancedMesh(part,part.userData.mat||MDmat,list.length);if(part.userData.depth)im.customDepthMaterial=part.userData.depth;im.castShadow=!cloud;im.receiveShadow=true;im.userData.keep=true;
-   list.forEach(([,x,y,z,s,ry,c,sx,sy,sz],j)=>{pos.set(x,y,z);q.setFromAxisAngle(Y,ry);scl.set(sx??s,sy??s,sz??s);m4.compose(pos,q,scl);im.setMatrixAt(j,m4);im.setColorAt(j,c?col.set(c):W)});
+ const by={};plan.forEach(p=>{const b=p[0]+(p[6]==='G'?'|G':'');(by[b]||(by[b]=[])).push(p)});
+ for(const b in by){const list=by[b],n=b.split('|')[0],gy=b!==n,cloud=n.startsWith('cloud');
+  for(const part of MD[n].parts){const im=new THREE.InstancedMesh(part,greyMat(part.userData.mat||MDmat,gy),list.length);if(part.userData.depth)im.customDepthMaterial=part.userData.depth;im.castShadow=!cloud;im.receiveShadow=true;im.userData.keep=true;
+   list.forEach(([,x,y,z,s,ry,c,sx,sy,sz],j)=>{pos.set(x,y,z);q.setFromAxisAngle(Y,ry);scl.set(sx??s,sy??s,sz??s);m4.compose(pos,q,scl);im.setMatrixAt(j,m4);im.setColorAt(j,c&&c!=='G'?col.set(c):W)});
    im.instanceMatrix.needsUpdate=true;if(im.instanceColor)im.instanceColor.needsUpdate=true;world.add(im)}}
  // borders, rivers, roads
  if(strips.length){const im=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({roughness:.7}),strips.length);
@@ -1050,7 +1056,7 @@ function waterPlane(cols,rows,uni,y){
     c=mix(c,vec3(.66,.74,.8),fres*.5);vec3 Hh=normalize(uSun+V);c+=vec3(1.,.92,.78)*pow(max(dot(Nn,Hh),0.),140.)*.8;
     float band=sin(shore*40.-uTime*1.5+tn(p*3.)*5.);float foam=smoothstep(.06,.0,shore)*.8+smoothstep(.2,.02,shore)*smoothstep(.75,1.,band)*.45;foam*=.55+.45*tn(p*14.+uTime*.5);
     c=mix(c,vec3(.95,.97,.97),clamp(foam,0.,1.));
-    if(uGM>.5&&uFog>.5){if(st.r<.25)c*=.5;else if(st.r<.75)c*=.8;}else if(uGM<.5&&st.r<.75)c=mix(c,vec3(.55,.6,.64)*dot(c,vec3(.33))*1.6,.28);
+    if(st.r>.25&&st.r<.75&&(uGM<.5||uFog>.5))c=vec3(dot(c,vec3(.299,.587,.114)))*vec3(.98,1.,1.03);else if(uGM>.5&&uFog>.5&&st.r<.25)c*=.5;
     vec4 own=texelFetch(uOwn,H,0);vec4 nown=inMap(N)?texelFetch(uOwn,N,0):vec4(0);
     if(own.a>.5&&distance(own,nown)>.01)c=mix(c,own.rgb*1.05,smoothstep(.13,.07,de)*.85);
     gl_FragColor=vec4(c,.93);}`});
@@ -1105,6 +1111,7 @@ function build3P(){
    if(d.t==='none')cc.lerp(dark,.35);
    if(gmView()){if(showFog&&d.s==='u')cc.lerp(dark,.55);else if(showFog&&d.s==='v')cc.lerp(dark,.22)}
    else if(d.s==='v')cc.lerp(haze,.35);
+   if(greyV(d)){const l=cc.r*.299+cc.g*.587+cc.b*.114;cc.setRGB(l*.98,l,l*1.03)}
    const hasUp=d.up.length>0,rnd=((c*73856093)^(r*19349663))>>>0,jit=n=>((rnd>>n)&15)/15-.5;
    const trees=(id,kind,colr,spots)=>{const p=pool(id,kind,colr);spots.forEach(([a,b],j)=>put(p,x+a+jit(j)*.12,h,z+b+jit(j+4)*.12,1,.85+jit(j+8)*.4,1))};
    if(d.t==='forest')trees('tree','tree','#2f5f2c',hasUp?[[-.5,-.35],[.5,-.3],[0,.55]]:[[-.4,-.3],[.35,-.25],[0,.3],[-.1,-.55],[.5,.25]]);
@@ -1234,7 +1241,7 @@ refresh();
  if(session){try{const{data}=await sb.rpc('is_gm');isGM=data===true}catch{}}
  applyAuth();
  const T=setTimeout(()=>{errMsg='Can’t reach the saved map yet. Showing what has loaded so far.';status()},10000);
- let synced=false;const resync=()=>{if(synced||!isGM)return;synced=true;for(const k in H){const g=H[k];if(g.s==='v'&&g.pn)mark(k)}};
+ let synced=false;const resync=()=>{if(synced||!isGM)return;synced=true;for(const k in H){const g=H[k];if(g.s==='v'&&(g.pn||g.up.length||g.w.length))mark(k)}};
  const ok=m=>{if(!m.fromCache){clearTimeout(T);if(errMsg.startsWith('Can’t reach'))errMsg='';ready=true;status();render()}};
  const onE=e=>{clearTimeout(T);errMsg=e?.code==='revoked'?'Access to this map changed. Reload to continue.':'The map could not be loaded ('+(e?.code||'error')+').';status()};
  db.doc('map/cfg').onSnapshot(s=>{if(s.exists&&!cfgDirty&&!cfgBusy&&!dlg.open){cfg=clean(s.data());applyRole();renderTools();render();if(!editing())renderInsp()}ok(s.metadata)},onE);
