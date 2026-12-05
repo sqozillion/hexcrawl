@@ -668,24 +668,33 @@ function terrainField(){
  const{cols,rows}=cfg,S6=Math.PI/3,cache={};
  const info=(c,r)=>{if(!inb(c,r))return null;const k=c+'_'+r;if(k in cache)return cache[k];const d=view(k),[x,z]=P3(c,r);const tt=d?(TT[d.t]||TT.none):FOGT,cl=new THREE.Color(tt.c);return cache[k]={d,x,z,t:tt,cr:cl.r,cg:cl.g,cb:cl.b}};
  const near=(x,z)=>{const[c,r]=hexAt3(x,z),out=[];const a=info(c,r);if(a)out.push(a);if(inb(c,r))for(let i=0;i<6;i++){const k=nbk(c,r,i);if(k){const[nc,nr]=pk(k);out.push(info(nc,nr))}}return out};
- return function sample(x,z){
+ // Each hex is its own plateau. Blending uses a hex-shaped distance with a sharp falloff, so the land steps
+ // up and down at hex edges (rock shows on the steep faces) instead of melting into its neighbours.
+ const C30=Math.cos(Math.PI/6),IN=R3/2;
+ const hexD=(dx,dz)=>Math.max(Math.abs(dz),Math.abs(dx*C30+dz*.5),Math.abs(dx*C30-dz*.5))/IN;
+ const base=e=>{if(!e)return FOGT.h;if(e.base!=null)return e.base;const[c,r]=hexAt3(e.x,e.z),land=e.d&&e.t.h>0;const lvl=land&&vnoise(e.x*.33+40,e.z*.33+17)>.52?1:0,j=land?(nHash(((c*73856093)^(r*19349663))>>>0,77)-.5)*.05:0;return e.base=e.t.h+lvl*.17+(e.t.hill?.16:0)+j};
+ function sample(x,z){
   const L=near(x,z);if(!L.length)return null;
-  let wsum=0,h=0,cr=0,cg=0,cb=0,hill=0,mtn=0,snow=0,fog=0,peak=0;
-  for(const e of L){const d2=(x-e.x)**2+(z-e.z)**2,w=Math.exp(-d2/(2*.42*.42))+1e-6;wsum+=w;h+=e.t.h*w;cr+=e.cr*w;cg+=e.cg*w;cb+=e.cb*w;
-   hill+=(e.t.hill||0)*w;const m=(e.t.mtn||0)*w;mtn+=m;peak+=m*Math.max(0,1-Math.sqrt(d2)/.95);snow+=(e.t.snow||0)*w;fog+=(e.d?0:1)*w}
-  h/=wsum;hill/=wsum;mtn/=wsum;peak/=wsum;snow/=wsum;fog/=wsum;
-  h+=(fbm(x*1.7,z*1.7)-.5)*.06*(1-fog);
-  h+=hill*(fbm(x*1.3+7,z*1.3+3)*.35);
-  h+=mtn*(ridge(x*1.6+11,z*1.6+5)*.55)+peak*.9;
-  const sn=Math.min(1,snow+mtn*Math.max(0,(h-.85)*1.6));
-  // rivers along edges, roads from centre to edge midpoint
+  const wx=x+(fbm(x*2.3+3,z*2.3)-.5)*.09,wz=z+(fbm(x*2.3,z*2.3+9)-.5)*.09;
+  let wsum=0,csum=0,h=0,cr=0,cg=0,cb=0,hill=0,mtn=0,snow=0,fog=0,peak=0;
+  for(const e of L){const dh=hexD(wx-e.x,wz-e.z),w=Math.exp(-dh*20)+1e-9,wc=Math.exp(-dh*22)+1e-9,d2=(x-e.x)**2+(z-e.z)**2;
+   wsum+=w;csum+=wc;h+=base(e)*w;cr+=e.cr*wc;cg+=e.cg*wc;cb+=e.cb*wc;
+   const own=Math.max(0,1-Math.max(0,dh-.55)/.45);
+   hill+=(e.t.hill||0)*w*own;const m=(e.t.mtn||0)*w;mtn+=m;peak+=m*Math.max(0,1-Math.sqrt(d2)/.9);snow+=(e.t.snow||0)*wc;fog+=(e.d?0:1)*wc}
+  h/=wsum;hill/=wsum;mtn/=wsum;peak/=wsum;snow/=csum;fog/=csum;
+  h+=(fbm(x*2.1,z*2.1)-.5)*.035*(1-fog);
+  h+=hill*((fbm(x*1.8+7,z*1.8+3)-.35)*.22);
+  h+=mtn*(ridge(x*1.7+11,z*1.7+5)*.5)+peak*peak*1.0;
+  const sn=Math.min(1,snow+mtn*Math.max(0,(h-.9)*1.6));
   let rv=0,rd=0;
   for(const e of L){if(!e.d)continue;
    for(const s of e.d.rv){const a0=S6*s,a1=S6*(s+1),d=segDist(x,z,e.x+Math.cos(a0),e.z+Math.sin(a0),e.x+Math.cos(a1),e.z+Math.sin(a1));rv=Math.max(rv,1-Math.min(1,d/.2))}
    for(const s of e.d.rd){const am=S6*(s+.5),d=segDist(x,z,e.x,e.z,e.x+Math.cos(am)*R3/2,e.z+Math.sin(am)*R3/2);rd=Math.max(rd,1-Math.min(1,d/.13))}}
-  h-=.14*rv*rv;
-  return{h,r:cr/wsum,g:cg/wsum,b:cb/wsum,sn,rv,rd,mtn,fog};
- };
+  h-=.16*rv*rv;
+  return{h,r:cr/csum,g:cg/csum,b:cb/csum,sn,rv,rd,mtn,fog};
+ }
+ sample.base=(c,r)=>base(info(c,r));
+ return sample;
 }
 const TERR_VS_HEAD=`attribute vec4 aux;varying vec4 vAux;varying vec3 vW;varying vec3 vWN;`;
 const TERR_FS_HEAD=`varying vec4 vAux;varying vec3 vW;varying vec3 vWN;
@@ -711,7 +720,7 @@ const TERR_FS_BODY=`
  float n1=tf(P*2.6),n2=tf(P*.7+9.);
  col*=.86+.28*n1;col=mix(col,col*vec3(1.08,1.02,.86),smoothstep(.45,.75,n2)*.5);
  float slope=1.-clamp(vWN.y,0.,1.);
- col=mix(col,vec3(.47,.44,.4)*(.85+.3*n1),smoothstep(.32,.62,slope)*(.35+.65*vAux.w));
+ col=mix(col,vec3(.47,.44,.4)*(.85+.3*n1),smoothstep(.3,.55,slope)*(.85+.15*vAux.w));
  float sn=smoothstep(.38,.62,vAux.x+(n1-.5)*.45);col=mix(col,vec3(.93,.95,.97),sn);
  float rv=vAux.y;col=mix(col,col*.62,smoothstep(.15,.45,rv));col=mix(col,vec3(.22,.48,.62)+.06*n1,smoothstep(.5,.75,rv));
  float rd=vAux.z+(n1-.5)*.18;col=mix(col,vec3(.58,.47,.32)*(.9+.2*n1),smoothstep(.55,.8,rd));
@@ -730,7 +739,7 @@ function build3T(){
  const{cols,rows}=cfg,S6=Math.PI/3,TS=.97/1.1547;
  const field=terrainField();
  // decorations first, so missing models can load before we rebuild
- const plan=[],need=new Set(),put=(name,x,z,s,ry,c,sx,sy,sz,yo=0)=>{need.add(name);plan.push([name,x,z,s,ry,c,sx,sy,sz,yo,curK])};let curK='';
+ const plan=[],need=new Set(),put=(name,x,z,s,ry,c,sx,sy,sz,yo=0,ya=null)=>{need.add(name);plan.push([name,x,z,s,ry,c,sx,sy,sz,yo,curK,ya])};let curK='';
  const keys=[];
  for(let c=0;c<cols;c++)for(let r=0;r<rows;r++){
   const k=c+'_'+r,d=view(k),[x,z]=P3(c,r);keys.push(k);curK=k;
@@ -753,8 +762,11 @@ function build3T(){
   const v=variant(d.o),SL=[[0,0],[.36,.2],[-.36,.2],[0,-.4]],many=d.up.length>1;
   d.up.slice(0,4).forEach((u,j)=>{const[sx,sz]=many?SL[j]:[0,0],k2=many?.68:1;(UPM[u]?.(v,rnd)||[]).forEach(([n,a,b,s])=>put(n,x+sx+a*k2,z+sz+b*k2,s*k2,(rnd%6)*S6,dc))});
   for(let s=0;s<6;s++){const n=nbk(c,r,s),nd=n?view(n):null;
-   if(d.w.includes(s)&&(s<3||!nd||!nd.w.includes((s+3)%6))){const a0=S6*s,a1=S6*(s+1),px=x+.985*Math.cos(a0),pz=z+.985*Math.sin(a0),qx=x+.985*Math.cos(a1),qz=z+.985*Math.sin(a1);
-    put((d.rd||[]).includes(s)?'wall_straight_gate':'wall_straight',(px+qx)/2,(pz+qz)/2,1,-Math.atan2(qz-pz,qx-px)+wallFlip(d,nd,s),null,Math.hypot(qx-px,qz-pz)*.5,.5,.3)}}
+   if(d.w.includes(s)&&(s<3||!nd||!nd.w.includes((s+3)%6))){
+    // sit the wall on the enclosed hex, at that hex's own ground level, parapet facing out
+    const inner=!nd||wallFlip(d,nd,s),[ic,ir]=inner?[c,r]:pk(n),si=inner?s:(s+3)%6,[ix,iz]=inner?[x,z]:P3(ic,ir),a0=S6*si,a1=S6*(si+1);
+    const px=ix+.93*Math.cos(a0),pz=iz+.93*Math.sin(a0),qx=ix+.93*Math.cos(a1),qz=iz+.93*Math.sin(a1),gate=(d.rd||[]).includes(s);
+    put(gate?'wall_straight_gate':'wall_straight',(px+qx)/2,(pz+qz)/2,1,-Math.atan2(qz-pz,qx-px)+Math.PI,null,Math.hypot(qx-px,qz-pz)*.5,.5,.3,0,Math.max(0,field.base(ic,ir))-.03)}}
  }
  const missing=[...need].filter(n=>!MD[n]);
  if(missing.length){
@@ -765,7 +777,7 @@ function build3T(){
  }
  const{world}=T3;disposeTree(world);world.clear();
  // terrain mesh
- const W=cols*1.5+.6,D=R3*(rows+.5)+.2,seg=Math.max(4,Math.min(11,Math.sqrt(260000/(W*D)))),nx=Math.ceil(W*seg),nz=Math.ceil(D*seg);
+ const W=cols*1.5+.6,D=R3*(rows+.5)+.2,seg=Math.max(5,Math.min(14,Math.sqrt(420000/(W*D)))),nx=Math.ceil(W*seg),nz=Math.ceil(D*seg);
  const geo=new THREE.PlaneGeometry(W,D,nx,nz);geo.rotateX(-Math.PI/2);
  const P=geo.attributes.position,cnt=P.count,colA=new Float32Array(cnt*3),aux=new Float32Array(cnt*4),hgrid=new Float32Array(cnt);
  for(let i=0;i<cnt;i++){const x=P.getX(i),z=P.getZ(i),s=field(x,z)||{h:FOGT.h,r:.18,g:.21,b:.2,sn:0,rv:0,rd:0,mtn:0};
@@ -805,7 +817,7 @@ function build3T(){
  const by={},top={};plan.forEach(p=>(by[p[0]]||(by[p[0]]=[])).push(p));
  for(const n in by){const list=by[n],cloud=n.startsWith('cloud');
   for(const part of MD[n].parts){const im=new THREE.InstancedMesh(part,MDmat,list.length);im.castShadow=!cloud;im.receiveShadow=true;im.userData.keep=true;
-   list.forEach(([,x,z,s,ry,c,sx,sy,sz,yo],j)=>{const y=Math.max(0,hAt(x,z))+yo-(cloud?0:.02);pos.set(x,y,z);q.setFromAxisAngle(Y,ry);scl.set(sx??s,sy??s,sz??s);m4.compose(pos,q,scl);im.setMatrixAt(j,m4);im.setColorAt(j,c?col.set(c):WH)});
+   list.forEach(([,x,z,s,ry,c,sx,sy,sz,yo,,ya],j)=>{const y=(ya!=null?ya:Math.max(0,hAt(x,z)))+yo-(cloud?0:.02);pos.set(x,y,z);q.setFromAxisAngle(Y,ry);scl.set(sx??s,sy??s,sz??s);m4.compose(pos,q,scl);im.setMatrixAt(j,m4);im.setColorAt(j,c?col.set(c):WH)});
    im.instanceMatrix.needsUpdate=true;if(im.instanceColor)im.instanceColor.needsUpdate=true;world.add(im)}}
  const hgt={};keys.forEach(k=>{const[x,z]=P3(...pk(k));hgt[k]=Math.max(0,hAt(x,z))});
  plan.forEach(([n,x,z,s,,,,sy,,yo,kk])=>{if(n.startsWith('cloud')||n.startsWith('wall_')||!n.startsWith('building'))return;const t=Math.max(0,hAt(x,z))+MD[n].box.max.y*(sy??s);if(!(t<top[kk]))top[kk]=t});
@@ -898,7 +910,7 @@ function build3M(){
    const n=nbk(c,r,s),nd=n?view(n):null,a0=S6*s,a1=S6*(s+1),hn=nd?(HM[nd.t]??.48):.3;
    const ex=rad=>{const px=x+rad*Math.cos(a0),pz=z+rad*Math.sin(a0),qx=x+rad*Math.cos(a1),qz=z+rad*Math.sin(a1);return[(px+qx)/2,(pz+qz)/2,Math.hypot(qx-px,qz-pz),-Math.atan2(qz-pz,qx-px)]};
    if(f&&(!nd||nd.o!==d.o)){const[mx,mz,L,ry]=ex(.84);strips.push([mx,h+.03,mz,L*.92,.06,.11,ry,f.color])}
-   if(d.w.includes(s)&&(s<3||!nd||!nd.w.includes((s+3)%6))){const[mx,mz,L,ry]=ex(.985);put((d.rd||[]).includes(s)?'wall_straight_gate':'wall_straight',mx,Math.max(h,hn),mz,1,ry+wallFlip(d,nd,s),null,L*.5,.5,.3)}
+   if(d.w.includes(s)&&(s<3||!nd||!nd.w.includes((s+3)%6))){const[mx,mz,L,ry]=ex(.985);put((d.rd||[]).includes(s)?'wall_straight_gate':'wall_straight',mx,(!nd||wallFlip(d,nd,s))?h:hn,mz,1,ry+wallFlip(d,nd,s),null,L*.5,.5,.3)}
    if(d.rv.includes(s)){const[mx,mz,L,ry]=ex(.985);strips.push([mx,Math.min(h,hn)+.03,mz,L*1.02,.06,.24,ry,'#5aaedc'])}
    if(d.rd.includes(s)){const am=S6*(s+.5),L=R3/2;strips.push([x+Math.cos(am)*L/2,h+.012,z+Math.sin(am)*L/2,L+.06,.025,.15,-am,'#c9a874'])}
   }
