@@ -1,0 +1,15 @@
+name: Keep Supabase awake
+# Free Supabase projects pause after a week without activity.
+# This reads one row every three days so the map stays online between sessions.
+on:
+  schedule:
+    - cron: "17 15 */3 * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read the map settings once
+        run: |
+          curl -fsS "https://chqmpyvxfqdcyzywvhyu.supabase.co/rest/v1/meta?select=id&limit=1" \
+            -H "apikey: sb_publishable_qSvCZ-smBnm3RXEWcPFuAw_ziM_GinN" > /dev/null

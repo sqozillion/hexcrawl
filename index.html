@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hexcrawl Tracker</title>
+<meta name="description" content="A live hexcrawl map for our table: the GM edits, players follow along.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@700&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a field cartographer's working table: calm, precise, tactile
+   IDEA: a surveyor's hex sheet pinned to a board, inked in as the party explores
+   PICTURE: the hex map itself fills the screen; fog lifts hex by hex, territory borders glow like Civ
+   COLOUR and TYPE: moss-grey board, natural terrain paper, vermilion survey pen; Alegreya SC + Alegreya Sans
+   LAYOUT: toolbox left, map centre, hex ledger right; on phones the map comes first, then ledger, then tools */
+:root{color-scheme:light dark;--bg:light-dark(#e6e9e0,#131917);--panel:light-dark(#f8f9f4,#1c2421);--ink:light-dark(#1b2420,#e5ebe4);--mute:light-dark(#5a655f,#9aa7a0);--line:light-dark(#cdd3c8,#33403b);--acc:#d9472b;--board:light-dark(#cdd3c6,#0d1211);--fog:light-dark(#a3aaa2,#2a3330);--fogline:light-dark(#8f968e,#3b4642)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Alegreya Sans',system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;padding:10px max(2vw,14px);border-bottom:1px solid var(--line);background:var(--panel)}
+h1{font:700 clamp(22px,2.6vw,32px)/1.05 'Alegreya SC',Georgia,serif;margin:0;text-wrap:balance}
+.pill{font-size:13px;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--acc);color:#fff;white-space:nowrap}
+.pill.pl{background:#2f6f62}
+#status{font-size:14px;color:var(--mute);margin-left:auto}
+#status.err{color:var(--acc);font-weight:700}
+.app{flex:1;min-height:0;display:grid;grid-template-columns:236px minmax(0,1fr) 320px}
+aside{background:var(--panel);overflow:auto;padding:14px 14px 28px}
+#tools{border-right:1px solid var(--line)}
+#insp{border-left:1px solid var(--line)}
+#wrap{overflow:auto;background:var(--board);position:relative}
+#map{display:block;margin:18px;touch-action:pan-x pan-y;user-select:none;-webkit-user-select:none}
+#map.paint{touch-action:none;cursor:crosshair}
+#map polygon[data-k]{stroke:rgba(0,0,0,.2);stroke-width:1}
+#map .fogp{fill:var(--fog);stroke:var(--fogline)}
+#map g.np{pointer-events:none}
+#map text{text-anchor:middle;dominant-baseline:middle;fill:#1b2420;font-family:'Alegreya Sans',sans-serif;font-weight:700;paint-order:stroke;stroke:rgba(255,255,255,.72);stroke-width:2.5px}
+#map text.nm{font-weight:500;font-style:italic}
+#map text.rg{font-family:'Alegreya SC',serif;fill:#fff;stroke:rgba(20,26,23,.75);stroke-width:3.5px;letter-spacing:.06em}
+#map .sel{fill:none;stroke:var(--acc);stroke-width:3.5;stroke-dasharray:7 5;animation:ants 1.2s linear infinite}
+@keyframes ants{to{stroke-dashoffset:-24}}
+@media(prefers-reduced-motion:reduce){#map .sel{animation:none}}
+.gl{fill:none;stroke:rgba(0,0,0,.36);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+h3{font-size:14px;font-weight:700;color:var(--mute);margin:18px 0 6px}
+aside>h3:first-child{margin-top:2px}
+button,select,input,textarea{font:inherit;color:inherit}
+.btn{min-height:40px;padding:6px 12px;border:1px solid var(--line);background:var(--bg);border-radius:8px;cursor:pointer;line-height:1.2}
+.btn:hover{border-color:var(--mute)}
+.btn.on{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.wp line:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.list{display:grid;gap:4px}
+.list .btn,.sw{display:flex;align-items:center;gap:8px;width:100%;text-align:left;min-height:36px;padding:4px 8px;font-size:15px}
+.dot{width:16px;height:16px;border-radius:4px;flex:none;border:1px solid rgba(0,0,0,.25);display:inline-block;vertical-align:-3px}
+.ico{width:22px;height:22px;flex:none}
+.seg{display:flex;gap:4px;flex-wrap:wrap}.seg .btn{flex:1 1 auto}
+.chips{display:flex;flex-wrap:wrap;gap:4px}.chip{display:flex;align-items:center;gap:6px;min-height:36px;padding:3px 9px 3px 4px;font-size:15px}
+.f{display:block;font-size:14px;color:var(--mute);margin:14px 0 4px}
+.mute{color:var(--mute);font-size:14px}
+.hint{color:var(--mute);font-size:14px;margin:8px 0 0}
+input[type=text],input[type=number],input[type=search],select,textarea{width:100%;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+input[type=color]{width:44px;height:40px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--bg);flex:none}
+input[type=range]{width:100%;accent-color:var(--acc)}
+textarea{min-height:96px;resize:vertical;line-height:1.45}
+textarea.gm{background:light-dark(#fff4ef,#2c1f1b);border-color:light-dark(#efc2b5,#5a3329)}
+.ck{display:flex;align-items:center;gap:8px;min-height:36px;font-size:15px;cursor:pointer}
+.ck input{width:18px;height:18px;accent-color:var(--acc)}
+.hx{display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.hid{font:700 40px/1 'Alegreya SC',serif}
+.hx .x{margin-left:auto;min-height:36px;width:40px;padding:0}
+.sub{font-size:17px;font-style:italic;margin:0 0 4px}
+.kv{display:grid;grid-template-columns:7.5em 1fr;gap:6px 10px;margin:12px 0;font-size:15px}.kv dt{color:var(--mute)}.kv dd{margin:0}
+.notes{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:16px}
+.leg{display:grid;gap:4px;font-size:15px}.leg div{display:flex;align-items:center;gap:8px}.leg b{margin-left:auto;font-weight:500;color:var(--mute);font-variant-numeric:tabular-nums}
+.wp{display:block;margin:4px auto 0;width:150px;height:130px}
+.wp line.e{stroke:var(--line);stroke-width:5;stroke-linecap:round}
+.wp line.e.on{stroke:#2b2522}
+:root[data-theme=dark] .wp line.e.on{stroke:#e5ebe4}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .wp line.e.on{stroke:#e5ebe4}}
+.pick3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;text-align:center}.pick3 .wp{width:100%;height:auto}
+.wp line.e.rv.on{stroke:#2f78c4}.wp line.e.rd.on{stroke:#8a6236}
+.wp line.h{stroke:transparent;stroke-width:22;cursor:pointer}
+.wp text{font-size:12px;fill:var(--mute);text-anchor:middle;dominant-baseline:middle}
+.row{display:flex;gap:6px;align-items:center}
+.row>.btn{flex:1}
+#v3{position:absolute;inset:0;overflow:hidden}#v3 canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}#v3msg{position:absolute;top:16px;left:16px;margin:0;background:var(--panel);padding:10px 14px;border-radius:10px;border:1px solid var(--line)}
+#empty{position:absolute;top:24px;left:24px;max-width:340px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;box-shadow:0 8px 30px rgba(0,0,0,.18)}
+#empty p{margin:0 0 12px}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);padding:0;width:min(560px,94vw);max-height:90vh}
+dialog::backdrop{background:rgba(10,14,12,.55)}
+dialog form{padding:20px 22px;overflow:auto;max-height:88vh}
+dialog h2{font:700 28px/1.1 'Alegreya SC',serif;margin:0 0 6px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.frow{display:flex;gap:6px;align-items:center;margin-bottom:6px}.frow input[type=text]{flex:1}
+.frow .btn{flex:none;width:44px;padding:0}
+.end{display:flex;justify-content:flex-end;margin-top:18px;position:sticky;bottom:0}
+@media(max-width:1000px){
+ body{height:auto;display:block}
+ .app{display:flex;flex-direction:column}
+ #wrap{height:68vh;order:1}
+ #insp{order:2;border:0;border-top:1px solid var(--line)}
+ #tools{order:3;border:0;border-top:1px solid var(--line)}
+ .tools{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:600px){.tools{grid-template-columns:repeat(2,minmax(0,1fr))}#status{margin-left:0;width:100%}.two{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+ <pattern id="hu" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="rgba(18,22,20,.42)"/><line x1="0" y1="0" x2="0" y2="7" stroke="rgba(255,255,255,.22)" stroke-width="2"/></pattern>
+ <pattern id="hv" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" stroke="rgba(255,255,255,.42)" stroke-width="1.6"/></pattern>
+ <symbol id="g-plains" viewBox="-10 -10 20 20"><path d="M-7 2h5M1-1h6M-3 5h6"/></symbol>
+ <symbol id="g-grass" viewBox="-10 -10 20 20"><path d="M-7 3l1.5-4 1.5 4M1 4l1.5-4 1.5 4M-3-2l1.5-4L0-2"/></symbol>
+ <symbol id="g-forest" viewBox="-10 -10 20 20"><path fill="rgba(0,0,0,.2)" d="M-7 4l3.2-8L-.6 4zM-.5 5.5L3.3-5.5 7 5.5z"/></symbol>
+ <symbol id="g-jungle" viewBox="-10 -10 20 20"><path fill="rgba(0,0,0,.24)" d="M-9 5l3-8 3 8zM-2.5 5.5L1-6.5l3.5 12zM3 6.5l3-8 3 8z"/></symbol>
+ <symbol id="g-hills" viewBox="-10 -10 20 20"><path d="M-9 4q4-8 8 0M-1 4q4-8 8 0M-4-1q3-5 6 0"/></symbol>
+ <symbol id="g-mount" viewBox="-10 -10 20 20"><path fill="rgba(0,0,0,.16)" d="M-9 6l6-12 6 12M0 6l5-8 4 8"/><path d="M-5-2l2 1.5 2-1.5"/></symbol>
+ <symbol id="g-desert" viewBox="-10 -10 20 20"><path d="M-9 2q4-4 8 0t8 0M-5 6q3-3 6 0"/><circle cx="4" cy="-4" r=".6"/><circle cx="-4" cy="-5" r=".6"/></symbol>
+ <symbol id="g-tundra" viewBox="-10 -10 20 20"><path d="M0-5V5M-4.3-2.5l8.6 5M-4.3 2.5l8.6-5"/></symbol>
+ <symbol id="g-swamp" viewBox="-10 -10 20 20"><path d="M-8 4h6M2 4h6M-5 4V-1M-7 4l-1-3M-3 4l1-3M5 4V-1M3 4l-1-3M7 4l1-3"/></symbol>
+ <symbol id="g-coast" viewBox="-10 -10 20 20"><path stroke="rgba(255,255,255,.55)" d="M-8-1q2-2 4 0t4 0 4 0 4 0M-6 4q2-2 4 0t4 0 4 0"/></symbol>
+ <symbol id="g-sea" viewBox="-10 -10 20 20"><path stroke="rgba(255,255,255,.45)" d="M-8-1q2-2 4 0t4 0 4 0 4 0M-6 4q2-2 4 0t4 0 4 0"/></symbol>
+ <symbol id="g-waste" viewBox="-10 -10 20 20"><path d="M-6-4l5 5-2 4M2-5l2 5 4 2M-8 5l3-1"/></symbol>
+ <symbol id="u-city" viewBox="-10 -10 20 20"><circle r="9.2" fill="#fbfaf5" stroke="#26302b" stroke-width="1.3"/><path fill="#26302b" d="M-6 6V-4h2.4v2h2.4v-2h2.4v2h2.4v-2H6V6H1.6V2.2h-3.2V6z"/></symbol>
+ <symbol id="u-village" viewBox="-10 -10 20 20"><circle r="9.2" fill="#fbfaf5" stroke="#26302b" stroke-width="1.3"/><path fill="#7a4b2a" d="M-6 6V0l3.5-4L1 0v6zM2 6V2l2.2-2.5L6.4 2v4z"/></symbol>
+ <symbol id="u-farm" viewBox="-10 -10 20 20"><circle r="9.2" fill="#fbfaf5" stroke="#26302b" stroke-width="1.3"/><path fill="none" stroke="#a0761a" stroke-width="1.7" stroke-linecap="round" d="M0 7V-6M0-3.5l-3-2.5M0-3.5l3-2.5M0 0l-3-2.5M0 0l3-2.5M0 3.5l-3-2.5M0 3.5l3-2.5"/></symbol>
+ <symbol id="u-mine" viewBox="-10 -10 20 20"><circle r="9.2" fill="#fbfaf5" stroke="#26302b" stroke-width="1.3"/><g fill="none" stroke="#26302b" stroke-linecap="round"><path stroke-width="1.8" stroke="#8a5a2b" d="M-5.5 6L2-1.5"/><path stroke-width="2.2" d="M-2-5.5Q4.5-4 6 2.5"/></g></symbol>
+ <symbol id="u-quarry" viewBox="-10 -10 20 20"><circle r="9.2" fill="#fbfaf5" stroke="#26302b" stroke-width="1.3"/><path fill="#8a8277" stroke="#26302b" stroke-width=".8" d="M-6.5 6V1.2h5.8V6zM.7 6V1.2h5.8V6zM-2.9.2v-5h5.8v5z"/></symbol>
+ <symbol id="u-lumber" viewBox="-10 -10 20 20"><circle r="9.2" fill="#fbfaf5" stroke="#26302b" stroke-width="1.3"/><g fill="#a8723f" stroke="#26302b" stroke-width=".9"><circle cx="-3.3" cy="2.8" r="2.9"/><circle cx="3.3" cy="2.8" r="2.9"/><circle cy="-2.9" r="2.9"/></g><g fill="#26302b"><circle cx="-3.3" cy="2.8" r=".8"/><circle cx="3.3" cy="2.8" r=".8"/><circle cy="-2.9" r=".8"/></g></symbol>
+ <symbol id="u-tower" viewBox="-10 -10 20 20"><circle r="9.2" fill="#fbfaf5" stroke="#26302b" stroke-width="1.3"/><path fill="#26302b" d="M-3 7V-3h-1v-3h1.6v1.4h1.3V-6h2.2v1.4h1.3V-6H4v3H3v10z"/></symbol>
+ <symbol id="u-ruins" viewBox="-10 -10 20 20"><circle r="9.2" fill="#fbfaf5" stroke="#26302b" stroke-width="1.3"/><path fill="#6f675d" d="M-6 6V-3h2.4v9zM-1.2 6V-6h2.4v4L.4 0l.8 1.5V6zM3.6 6V2h2.4v4z"/></symbol>
+ <symbol id="u-shrine" viewBox="-10 -10 20 20"><circle r="9.2" fill="#fbfaf5" stroke="#26302b" stroke-width="1.3"/><path fill="#26302b" d="M-7-3h14L5-5.5h-10zM-5-1.5h1.8V6H-5zM3.2-1.5H5V6H3.2zM-6.5 6h13v1.2h-13z"/></symbol>
+ <symbol id="u-poi" viewBox="-10 -10 20 20"><circle r="9.2" fill="#fbfaf5" stroke="#26302b" stroke-width="1.3"/><path fill="#d9472b" d="M0-6.5l1.9 4.2 4.6.5-3.4 3.1 1 4.5L0 3.5l-4.1 2.3 1-4.5-3.4-3.1 4.6-.5z"/></symbol>
+ <symbol id="party" viewBox="-12 -24 24 26"><path d="M0 2C-2-4-9-8-9-14a9 9 0 0118 0C9-8 2-4 0 2z" fill="#d9472b" stroke="#fff" stroke-width="2"/><circle cy="-14" r="3.6" fill="#fff"/></symbol>
+</defs>
+</svg>
+
+<header>
+ <h1 id="title">Hexcrawl</h1>
+ <span class="pill pl" id="role">Loading…</span>
+ <span id="status" role="status">Connecting…</span>
+ <button class="btn" id="pv" hidden>Preview as player</button>
+ <button class="btn" id="setb" hidden>Map settings</button>
+ <button class="btn" id="login" hidden>GM sign in</button>
+ <button class="btn" id="logout" hidden>Sign out</button>
+</header>
+
+<main class="app">
+ <aside id="tools" aria-label="Tools"></aside>
+ <div id="wrap">
+  <svg id="map" role="img" aria-label="Hex map"></svg>
+  <div id="v3" hidden><p id="v3msg" hidden></p></div>
+  <div id="empty" hidden>
+   <p><strong>This map is blank.</strong> Pick a brush on the left and drag across hexes to paint, or load a sample region to see how everything fits together.</p>
+   <div class="row"><button class="btn pri" id="e-sample">Load sample region</button><button class="btn" id="e-close">Start blank</button></div>
+  </div>
+ </div>
+ <aside id="insp" aria-label="Hex details" aria-live="polite"></aside>
+</main>
+
+<dialog id="ldlg"><form id="lf">
+ <h2>GM sign in</h2>
+ <p class="hint" style="margin:0 0 6px">We'll email you a sign-in link. Players don't need to sign in.</p>
+ <label class="f" for="l-email">Email</label><input id="l-email" type="email" autocomplete="email" required style="width:100%;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)">
+ <p class="hint" id="l-msg" role="status"></p>
+ <div class="end" style="gap:8px"><button type="button" class="btn" id="l-cancel">Cancel</button><button class="btn pri" id="l-send">Send link</button></div>
+</form></dialog>
+<dialog id="dlg"><form method="dialog" id="sf">
+ <h2>Map settings</h2>
+ <label class="f" for="s-name">Map name</label><input id="s-name" type="text" maxlength="80">
+ <div class="two">
+  <div><label class="f" for="s-cols">Columns</label><input id="s-cols" type="number" min="1" max="60"></div>
+  <div><label class="f" for="s-rows">Rows</label><input id="s-rows" type="number" min="1" max="60"></div>
+ </div>
+ <p class="hint">Up to 60 × 60. Shrinking the map hides hexes but keeps what you wrote about them.</p>
+ <label class="f" for="s-scheme">Hex IDs</label>
+ <select id="s-scheme"><option value="col">Letters for columns, numbers for rows (A1, B1 … AA23)</option><option value="row">Letters for rows, numbers for columns (A1, A2 … AA23)</option></select>
+ <h3>Factions</h3>
+ <div id="s-fac"></div>
+ <button type="button" class="btn" id="s-addf">Add faction</button>
+ <h3>Regions</h3>
+ <p class="hint" style="margin:0 0 6px">Named areas such as “The Greywood”. Paint them with the Region brush.</p>
+ <div id="s-reg"></div>
+ <button type="button" class="btn" id="s-addr">Add region</button>
+ <h3>Bulk changes</h3>
+ <div class="seg"><button type="button" class="btn" id="s-rev">Mark every hex explored</button><button type="button" class="btn" id="s-hide">Mark every hex unexplored</button></div>
+ <h3>Export and backup</h3>
+ <div class="seg"><button type="button" class="btn" id="s-dl">Save backup file</button><button type="button" class="btn" id="s-copy">Copy as JSON</button><label class="btn" for="s-file" style="display:flex;align-items:center;justify-content:center">Load backup file</label></div>
+ <input type="file" id="s-file" accept=".json,application/json" hidden>
+ <textarea id="s-json" placeholder="Or paste backup JSON here, then press Restore" style="margin-top:8px"></textarea>
+ <div class="row" style="margin-top:6px"><button type="button" class="btn" id="s-restore">Restore from pasted JSON</button></div>
+ <p class="hint" id="s-msg"></p>
+ <div class="end"><button class="btn pri" value="ok">Done</button></div>
+</form></dialog>
+
+<script>
+{
+const R3=Math.sqrt(3),PAD=8;
+const TERR=[['none','Unset','#c9c5ba'],['plains','Plains','#d3d99a'],['grass','Grassland','#a5c973'],['forest','Forest','#5d9452'],['jungle','Jungle','#357a46'],['hills','Hills','#c2ac6b'],['mount','Mountains','#958b81'],['desert','Desert','#ead492'],['tundra','Tundra','#dfe7e9'],['swamp','Swamp','#788a5a'],['coast','Coast / lake','#86b3d1'],['sea','Sea','#3f73a3'],['waste','Wasteland','#a08672']];
+const TC={};TERR.forEach(t=>TC[t[0]]={name:t[1],col:t[2]});
+const UPS=[['city','City'],['village','Village'],['farm','Farm'],['mine','Mine'],['quarry','Quarry'],['lumber','Lumberyard'],['tower','Tower'],['ruins','Ruins'],['shrine','Shrine'],['poi','Point of interest']];
+const UN=Object.fromEntries(UPS);
+const STATES=[['e','Explored'],['v','Visible'],['u','Unexplored']];const SN=Object.fromEntries(STATES);
+const SIDES=['SE','S','SW','NW','N','NE'];
+const NB=[[[1,0],[0,1],[-1,0],[-1,-1],[0,-1],[1,-1]],[[1,1],[0,1],[-1,1],[-1,0],[0,-1],[1,0]]];
+const TOOLS=[['select','Select'],['terrain','Terrain'],['owner','Territory'],['state','Explore'],['upgrade','Upgrade'],['region','Region'],['wall','Walls'],['river','Rivers'],['road','Roads'],['party','Party']];
+const DEF={name:'Untitled realm',cols:20,rows:14,scheme:'col',factions:[{id:'f1',name:'Faction 1',color:'#d9472b'},{id:'f2',name:'Faction 2',color:'#2b6fd9'},{id:'f3',name:'Faction 3',color:'#e0b021'}],regions:[]};
+const BLANK={t:'none',o:'',s:'u',up:[],w:[],rv:[],rd:[],n:'',rg:'',pn:'',gn:''};
+const EDGEF={w:'Walls',rv:'Rivers',rd:'Roads'};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const r1=v=>Math.round(v*10)/10;
+let cfg=structuredClone(DEF),H={},party={k:'',trail:[]},db=null,isGM=false,preview=false,local=false,ready=false;
+let tool='select',brush={t:'forest',o:'',s:'e',up:'city',rg:'',road:'add'},sel=null,S=32,showFog=true,showIds=true,autoReveal=true,emptyClosed=false;
+try{const p=JSON.parse(localStorage.getItem('hexcrawl-view')||'{}');if(p.S)S=Math.min(64,Math.max(14,+p.S)||32);if(p.ids===false)showIds=false}catch{}
+const undo=[];let cur=null,txtSnap=null;
+const dirty=new Set(),writing=new Set(),lastPub={};let inflight=0,saveT=0,cfgDirty=false,cfgBusy=false,partyDirty=false,partyBusy=false,errMsg='';
+
+/* ---------- data hygiene ---------- */
+const nclamp=(v,a,b,d)=>{v=Math.round(+v);return Number.isFinite(v)?Math.min(b,Math.max(a,v)):d};
+const hexc=c=>/^#[0-9a-f]{6}$/i.test(c)?c:'#888888';
+function clean(c){
+ const f=Array.isArray(c?.factions)?c.factions.filter(x=>x&&typeof x.id==='string').slice(0,16).map(x=>({id:x.id.slice(0,24),name:String(x.name??'').slice(0,40),color:hexc(x.color)})):structuredClone(DEF.factions);
+ const g=Array.isArray(c?.regions)?c.regions.filter(x=>x&&typeof x.id==='string').slice(0,40).map(x=>({id:x.id.slice(0,24),name:String(x.name??'').slice(0,50)})):[];
+ return {name:String(c?.name??DEF.name).slice(0,80),cols:nclamp(c?.cols,1,60,20),rows:nclamp(c?.rows,1,60,14),scheme:c?.scheme==='row'?'row':'col',factions:f,regions:g};
+}
+function cleanHex(d){
+ if(!d||typeof d!=='object')return null;
+ const str=(v,n)=>typeof v==='string'?v.slice(0,n):'';
+ const sides=a=>Array.isArray(a)?[...new Set(a.filter(i=>Number.isInteger(i)&&i>=0&&i<6))].sort():[];
+ return {t:TC[d.t]?d.t:'none',o:str(d.o,24),s:SN[d.s]?d.s:'u',up:Array.isArray(d.up)?UPS.map(u=>u[0]).filter(u=>d.up.includes(u)):[],w:sides(d.w),rv:sides(d.rv),rd:sides(d.rd),n:str(d.n,60),rg:str(d.rg,24),pn:str(d.pn,5000),gn:str(d.gn,5000)};
+}
+function cleanParty(p){const k=typeof p?.k==='string'&&/^\d+_\d+$/.test(p.k)?p.k:'';return {k,trail:Array.isArray(p?.trail)?p.trail.filter(t=>typeof t==='string'&&/^\d+_\d+$/.test(t)).slice(-40):[]}}
+function redact(g){if(!g||g.s==='u')return null;const p={t:g.t,o:g.o,s:g.s,up:g.up,w:g.w,rv:g.rv,rd:g.rd,n:g.n,rg:g.rg};p.pn=g.pn;return p}
+const gmView=()=>isGM&&!preview;
+function view(k){if(gmView())return H[k]||BLANK;if(isGM)return redact(H[k]);return H[k]||null}
+
+/* ---------- geometry ---------- */
+const pk=k=>k.split('_').map(Number);
+const inb=(c,r)=>c>=0&&r>=0&&c<cfg.cols&&r<cfg.rows;
+function colName(n){let s='';n++;while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s}
+const label=(c,r)=>cfg.scheme==='col'?colName(c)+(r+1):colName(r)+(c+1);
+const labelK=k=>{const[c,r]=pk(k);return label(c,r)};
+const ctr=(c,r)=>[PAD+S+c*1.5*S,PAD+R3*S*(r+.5)+(c&1?R3*S/2:0)];
+const corner=(x,y,i,f)=>{const a=Math.PI/3*i;return[r1(x+S*f*Math.cos(a)),r1(y+S*f*Math.sin(a))]};
+const poly=(x,y,f)=>[0,1,2,3,4,5].map(i=>corner(x,y,i,f).join(',')).join(' ');
+const edge=(x,y,i,f)=>[corner(x,y,i,f),corner(x,y,(i+1)%6,f)];
+function nbk(c,r,i){const[dc,dr]=NB[c&1][i];const nc=c+dc,nr=r+dr;return inb(nc,nr)?nc+'_'+nr:null}
+const fac=id=>id&&cfg.factions.find(f=>f.id===id);
+const reg=id=>id&&cfg.regions.find(g=>g.id===id);
+
+/* ---------- drawing ---------- */
+let rq=0;function render(){if(!rq)rq=requestAnimationFrame(draw)}
+function draw(){
+ rq=0;const{cols,rows}=cfg,W=r1(PAD*2+S*(1.5*cols+.5)),Ht=r1(PAD*2+R3*S*(rows+.5));
+ const svg=$('#map');svg.setAttribute('width',W);svg.setAttribute('height',Ht);svg.setAttribute('viewBox',`0 0 ${W} ${Ht}`);
+ svg.classList.toggle('paint',gmView()&&['terrain','owner','state','upgrade','region','road'].includes(tool));
+ let a='',tint='',fog='',rgl='',bor='',wal='',riv='',rod='',ic='',lab='';const det=S>=20,fs=r1(Math.max(10,S*.27)),rsum={};
+ for(let c=0;c<cols;c++)for(let r=0;r<rows;r++){
+  const k=c+'_'+r,[x,y]=ctr(c,r),d=view(k),pts=poly(x,y,1);
+  if(!d){a+=`<polygon data-k="${k}" points="${pts}" class="fogp"/>`}
+  else{
+   a+=`<polygon data-k="${k}" points="${pts}" fill="${TC[d.t].col}"/>`;
+   if(det&&d.t!=='none'){const z=d.up.length?S*.6:S*.84;a+=`<use href="#g-${d.t}" x="${r1(x-z/2)}" y="${r1(y-S*.5)}" width="${r1(z)}" height="${r1(z)}" class="gl" pointer-events="none"/>`}
+   const f=fac(d.o);
+   if(f){tint+=`<polygon points="${pts}" fill="${f.color}"/>`;
+    for(let i=0;i<6;i++){const n=nbk(c,r,i),nd=n?view(n):null;if(!nd||nd.o!==d.o){const[p,q]=edge(x,y,i,.87);bor+=`<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}" stroke="${f.color}"/>`}}}
+   const g=reg(d.rg);
+   if(g){const R=rsum[g.id]||(rsum[g.id]={x:0,y:0,n:0});R.x+=x;R.y+=y;R.n++;
+    for(let i=0;i<6;i++){const n=nbk(c,r,i),nd=n?view(n):null;if(nd&&nd.rg===d.rg)continue;const[p,q]=edge(x,y,i,1);rgl+=`<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}"/>`}}
+   if(gmView()){if(showFog&&d.s!=='e')fog+=`<polygon points="${pts}" fill="url(#h${d.s})"/>`}
+   else if(d.s==='v')fog+=`<polygon points="${pts}" fill="url(#hv)"/>`;
+   for(const i of d.w){const[p,q]=edge(x,y,i,1);wal+=`<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}"/>`}
+   for(const i of d.rv){const[p,q]=edge(x,y,i,1);riv+=`<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}"/>`}
+   for(const i of d.rd){const[p,q]=edge(x,y,i,1);rod+=`<line x1="${r1(x)}" y1="${r1(y)}" x2="${r1((p[0]+q[0])/2)}" y2="${r1((p[1]+q[1])/2)}"/>`}
+   if(det&&d.up.length){const n=Math.min(d.up.length,4),sz=S*(n>2?.36:.42),gap=sz*1.04,x0=x-(n-1)*gap/2;d.up.slice(0,4).forEach((u,j)=>ic+=`<use href="#u-${u}" x="${r1(x0+j*gap-sz/2)}" y="${r1(y+S*.04)}" width="${r1(sz)}" height="${r1(sz)}"/>`)}
+   if(det&&d.n)lab+=`<text x="${x}" y="${r1(y+S*.66)}" class="nm" font-size="${r1(fs*.92)}">${esc(d.n.length>14?d.n.slice(0,13)+'…':d.n)}</text>`;
+  }
+  if(showIds&&det)lab+=`<text x="${x}" y="${r1(y-S*.64)}" font-size="${fs}">${label(c,r)}</text>`;
+ }
+ let rl='';for(const id in rsum){const R=rsum[id],g=reg(id);if(g&&g.name&&S>=16)rl+=`<text class="rg" x="${r1(R.x/R.n)}" y="${r1(R.y/R.n)}" font-size="${r1(Math.max(13,S*(R.n>6?.5:.36)))}">${esc(g.name)}</text>`}
+ let pt='';
+ const tr=party.trail.filter(k=>{const[c,r]=pk(k);return inb(c,r)});
+ if(tr.length>1)pt+=`<polyline points="${tr.map(k=>ctr(...pk(k)).map(r1).join(',')).join(' ')}" fill="none" stroke="#d9472b" stroke-width="${r1(Math.max(2,S*.08))}" stroke-dasharray="${r1(S*.12)} ${r1(S*.16)}" stroke-linecap="round" opacity=".85"/>`;
+ if(party.k){const[c,r]=pk(party.k);if(inb(c,r)){const[x,y]=ctr(c,r),z=Math.max(22,S*.9);pt+=`<use href="#party" x="${r1(x-z/2)}" y="${r1(y-z*.92)}" width="${r1(z)}" height="${r1(z*26/24)}"/>`}}
+ let sl='';if(sel){const[c,r]=pk(sel);if(inb(c,r)){const[x,y]=ctr(c,r);sl=`<polygon class="sel" points="${poly(x,y,.93)}"/>`}}
+ const bw=r1(Math.max(2.5,S*.11)),ww=r1(Math.max(3,S*.17));
+ svg.innerHTML=`<g>${a}</g><g class="np" opacity=".3">${tint}</g><g class="np">${fog}</g><g class="np" stroke="rgba(20,24,22,.7)" stroke-width="${r1(Math.max(1.5,S*.05))}" stroke-dasharray="${r1(S*.18)} ${r1(S*.12)}">${rgl}</g><g class="np" stroke-width="${bw}" stroke-linecap="round">${bor}</g><g class="np" stroke="#2f78c4" stroke-width="${r1(Math.max(3,S*.15))}" stroke-linecap="round">${riv}</g><g class="np" stroke="#9fd0f5" stroke-width="${r1(Math.max(1,S*.04))}" stroke-linecap="round">${riv}</g><g class="np" stroke="#f3e9d2" stroke-width="${r1(Math.max(3.5,S*.15))}" stroke-linecap="round">${rod}</g><g class="np" stroke="#8a6236" stroke-width="${r1(Math.max(2,S*.09))}" stroke-linecap="round">${rod}</g><g class="np" stroke="#2b2522" stroke-width="${ww}" stroke-linecap="round">${wal}</g><g class="np" stroke="#b3aa9c" stroke-width="${r1(ww*.4)}" stroke-dasharray="${r1(S*.1)} ${r1(S*.08)}">${wal}</g><g class="np">${ic}</g><g class="np">${lab}${rl}</g><g class="np">${pt}${sl}</g>`;
+ $('#empty').hidden=mode3||!(gmView()&&ready&&!emptyClosed&&!Object.keys(H).length);
+ if(typeof sched3==='function')sched3();
+}
+
+/* ---------- edits, undo ---------- */
+function begin(){cur=new Map()}
+function rec(k){if(cur&&!cur.has(k))cur.set(k,H[k]?structuredClone(H[k]):null)}
+function end(){if(cur&&cur.size){undo.push(cur);if(undo.length>100)undo.shift()}cur=null;tick()}
+function patch(k,o){const g=H[k]||BLANK,nx={...g,...o};if(JSON.stringify(nx)===JSON.stringify(g))return;rec(k);H[k]=nx;mark(k);render();if(k===sel&&!editing())renderInsp()}
+function doUndo(){const m=undo.pop();if(!m)return;for(const[k,v]of m){if(v)H[k]=v;else delete H[k];mark(k)}render();renderInsp();tick()}
+function toggleEdge(f,k,i,want){const[c,r]=pk(k),n=nbk(c,r,i),has=(H[k]||BLANK)[f].includes(i);if(want===undefined)want=!has;
+ const set=(kk,ii)=>{const w=(H[kk]||BLANK)[f].filter(x=>x!==ii);if(want)w.push(ii);patch(kk,{[f]:w.sort()})};set(k,i);if(n)set(n,(i+3)%6)}
+const toggleWall=(k,i)=>toggleEdge('w',k,i);
+function sideTo(a,b){const[c,r]=pk(a);for(let i=0;i<6;i++)if(nbk(c,r,i)===b)return i;return -1}
+function moveParty(k){
+ if(party.k===k)return;
+ const trail=[...party.trail];if(!trail.length&&party.k)trail.push(party.k);trail.push(k);
+ party={k,trail:trail.slice(-40)};partyDirty=true;queue();
+ if(autoReveal){begin();patch(k,{s:'e'});const[c,r]=pk(k);for(let i=0;i<6;i++){const n=nbk(c,r,i);if(n&&(H[n]||BLANK).s==='u')patch(n,{s:'v'})}end()}
+ render();
+}
+const editing=()=>{const a=document.activeElement;return !!a&&$('#insp').contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)};
+
+/* ---------- saving ---------- */
+function mark(k){dirty.add(k);queue()}
+function queue(){clearTimeout(saveT);saveT=setTimeout(pump,350);status()}
+function saveLocal(){try{localStorage.setItem('hexcrawl-v1',JSON.stringify({cfg,H,party}))}catch{errMsg='This browser would not keep the map.'}}
+function pump(){
+ if(local){saveLocal();dirty.clear();cfgDirty=partyDirty=false;status();return}
+ if(!db)return;
+ if(cfgDirty&&!cfgBusy){cfgDirty=false;cfgBusy=true;db.doc('map/cfg').set(cfg).catch(e=>onErr(e,()=>{cfgDirty=true})).finally(()=>{cfgBusy=false;if(cfgDirty)queue();status()})}
+ if(partyDirty&&!partyBusy){partyDirty=false;partyBusy=true;db.doc('map/party').set(party).catch(e=>onErr(e,()=>{partyDirty=true})).finally(()=>{partyBusy=false;if(partyDirty)queue();status()})}
+ for(const k of [...dirty]){if(inflight>=6)break;if(writing.has(k))continue;dirty.delete(k);inflight++;writeHex(k).finally(()=>{inflight--;if(dirty.size)pump();status()})}
+ status();
+}
+async function writeHex(k){
+ writing.add(k);const g=H[k];
+ try{
+  if(g)await db.doc('gm/'+k).set(g);else await db.doc('gm/'+k).delete();
+  const p=redact(g),js=JSON.stringify(p);
+  if(lastPub[k]!==js){if(p)await db.doc('pub/'+k).set(p);else await db.doc('pub/'+k).delete();lastPub[k]=js}
+ }catch(e){onErr(e,()=>dirty.add(k))}
+ finally{writing.delete(k)}
+}
+function onErr(e,retry){
+ const c=e?.code;
+ if(c==='unavailable'){setTimeout(()=>{retry();queue()},1500+Math.random()*1500);return}
+ errMsg=c==='quota_exceeded'?'Storage is full. Shrink the map or clear unused hexes, then try again.':c==='invalid_argument'?'Could not save: this account can only view the map.':c==='revoked'?'Access to this map changed. Reload to continue.':'Could not save a change ('+(c||'error')+').';
+ status();
+}
+function status(){
+ const el=$('#status');el.classList.toggle('err',!!errMsg);
+ el.textContent=errMsg||(!ready?'Connecting…':local?'Saved in this browser only':!isGM?'Live map: updates as the GM reveals hexes':(dirty.size||inflight||cfgDirty||cfgBusy||partyDirty||partyBusy)?'Saving…':'All changes saved');
+}
+
+/* ---------- tools panel ---------- */
+function renderTools(){
+ const T=$('#tools');let h='';
+ if(gmView()){
+  h+=`<h3>Tool</h3><div class="tools">${TOOLS.map(t=>`<button class="btn${tool===t[0]?' on':''}" data-tool="${t[0]}" aria-pressed="${tool===t[0]}">${t[1]}</button>`).join('')}</div>`;
+  h+=`<div id="brush">${brushHTML()}</div>`;
+  h+=`<div class="row" style="margin-top:12px"><button class="btn" id="undo">Undo</button></div>`;
+ }
+ h+=`<h3>View</h3><div class="seg" style="margin-bottom:8px"><button class="btn${mode3?'':' on'}" id="m2d" aria-pressed="${!mode3}">2D map</button><button class="btn${mode3?' on':''}" id="m3d" aria-pressed="${mode3}">3D view</button></div>${mode3?'<p class="hint" style="margin:0 0 8px">Drag to rotate. Right-drag or Shift-drag to pan. Scroll or pinch to zoom. Click a hex for details. Paint in the 2D map.</p>':''}<label class="f" for="zoom" style="margin-top:0">Zoom</label><input type="range" id="zoom" min="14" max="64" value="${S}">
+ <label class="ck"><input type="checkbox" id="ids"${showIds?' checked':''}>Hex IDs</label>`;
+ if(gmView())h+=`<label class="ck"><input type="checkbox" id="fogt"${showFog?' checked':''}>Shade unexplored hexes</label>`;
+ h+=`<h3>Find a hex</h3><input type="search" id="goto" placeholder="Type an ID, e.g. C4" autocomplete="off"><p class="hint" id="gomsg"></p>`;
+ h+=`<div id="counts"></div>`;
+ T.innerHTML=h;tick();
+}
+function brushHTML(){
+ const B=(on,attr,inner)=>`<button class="btn${on?' on':''}" ${attr}>${inner}</button>`;
+ switch(tool){
+  case 'select':return `<p class="hint">Click a hex to edit everything about it in the panel on the right.</p>`;
+  case 'terrain':return `<h3>Terrain</h3><div class="list">${TERR.map(t=>B(brush.t===t[0],`data-b="t" data-v="${t[0]}"`,`<span class="dot" style="background:${t[2]}"></span>${t[1]}`)).join('')}</div><p class="hint">Drag across the map to paint.</p>`;
+  case 'owner':return `<h3>Owner</h3><div class="list">${B(!brush.o,'data-b="o" data-v=""','<span class="dot" style="background:transparent"></span>Neutral')}${cfg.factions.map(f=>B(brush.o===f.id,`data-b="o" data-v="${esc(f.id)}"`,`<span class="dot" style="background:${f.color}"></span>${esc(f.name)}`)).join('')}</div><p class="hint">Rename factions and pick colours in Map settings.</p>`;
+  case 'state':return `<h3>Exploration</h3><div class="list">${STATES.map(s=>B(brush.s===s[0],`data-b="s" data-v="${s[0]}"`,s[1])).join('')}</div><p class="hint">Visible and explored hexes both show players terrain, owner, landmarks and player notes. Visible hexes are shaded as seen from afar.</p>`;
+  case 'upgrade':return `<h3>Upgrade</h3><div class="list">${UPS.map(u=>B(brush.up===u[0],`data-b="up" data-v="${u[0]}"`,`<svg class="ico"><use href="#u-${u[0]}"/></svg>${u[1]}`)).join('')}</div><p class="hint">Painting adds it. Start on a hex that already has it to remove instead.</p>`;
+  case 'region':return `<h3>Region</h3><div class="list">${B(!brush.rg,'data-b="rg" data-v=""','No region')}${cfg.regions.map(g=>B(brush.rg===g.id,`data-b="rg" data-v="${esc(g.id)}"`,esc(g.name||'Unnamed'))).join('')}</div>${cfg.regions.length?'':'<p class="hint">No regions yet. Add them in Map settings.</p>'}`;
+  case 'wall':return `<p class="hint">Click near the edge of a hex to build or remove a wall on that edge. Walls sit between two hexes.</p>`;
+  case 'river':return `<p class="hint">Click near the edge of a hex to add or remove a river along that edge. Rivers run between hexes.</p>`;
+  case 'road':return `<h3>Roads</h3><div class="list">${B(brush.road==='add','data-b="road" data-v="add"','Build road')}${B(brush.road==='erase','data-b="road" data-v="erase"','Erase road')}</div><p class="hint">Drag from hex to hex. Roads run through hex centres and join each hex you pass to the next.</p>`;
+  case 'party':return `<p class="hint">Click a hex to move the party there. The dotted line shows the route taken.</p><label class="ck"><input type="checkbox" id="autorev"${autoReveal?' checked':''}>Moving explores the hex and reveals its neighbours</label><div class="row" style="margin-top:6px"><button class="btn" id="ptrail">Clear route</button><button class="btn" id="phide">Remove token</button></div>`;
+ }
+ return '';
+}
+function tick(){
+ const el=$('#counts');if(!el)return;
+ const fc={},rc={},sc={e:0,v:0,u:0};
+ for(let c=0;c<cfg.cols;c++)for(let r=0;r<cfg.rows;r++){const d=view(c+'_'+r);if(!d){sc.u++;continue}sc[d.s]++;if(d.o)fc[d.o]=(fc[d.o]||0)+1;if(d.rg)rc[d.rg]=(rc[d.rg]||0)+1}
+ let h=`<h3>Factions</h3><div class="leg">${cfg.factions.map(f=>`<div><span class="dot" style="background:${f.color}"></span>${esc(f.name)}<b>${fc[f.id]||0} hexes</b></div>`).join('')||'<span class="mute">No factions</span>'}</div>`;
+ const rk=cfg.regions.filter(g=>gmView()||rc[g.id]);
+ if(rk.length)h+=`<h3>Regions</h3><div class="leg">${rk.map(g=>`<div>${esc(g.name||'Unnamed')}<b>${rc[g.id]||0} hexes</b></div>`).join('')}</div>`;
+ h+=`<h3>Survey</h3><div class="leg"><div>Explored<b>${sc.e}</b></div><div>Visible<b>${sc.v}</b></div><div>Unexplored<b>${sc.u}</b></div></div>`;
+ el.innerHTML=h;const u=$('#undo');if(u)u.disabled=!undo.length;
+}
+$('#tools').addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.tool){tool=b.dataset.tool;renderTools();render();return}
+ if(b.dataset.b){brush[b.dataset.b]=b.dataset.v;$('#brush').innerHTML=brushHTML();return}
+ if(b.id==='undo')doUndo();
+ if(b.id==='m2d'&&mode3)set3D(false);
+ if(b.id==='m3d'&&!mode3)set3D(true);
+ if(b.id==='ptrail'){party={k:party.k,trail:[]};partyDirty=true;queue();render()}
+ if(b.id==='phide'){party={k:'',trail:[]};partyDirty=true;queue();render()}
+});
+$('#tools').addEventListener('input',e=>{
+ const t=e.target;
+ if(t.id==='zoom'){S=+t.value;draw();remember()}
+ if(t.id==='ids'){showIds=t.checked;render();remember()}
+ if(t.id==='fogt'){showFog=t.checked;render()}
+ if(t.id==='autorev')autoReveal=t.checked;
+});
+$('#tools').addEventListener('change',e=>{if(e.target.id==='goto')goTo(e.target.value)});
+$('#tools').addEventListener('keydown',e=>{if(e.target.id==='goto'&&e.key==='Enter')goTo(e.target.value)});
+function remember(){try{localStorage.setItem('hexcrawl-view',JSON.stringify({S,ids:showIds}))}catch{}}
+let centred=false;function centreParty(){if(centred||!party.k)return;const[c,r]=pk(party.k);if(!inb(c,r))return;centred=true;const[x,y]=ctr(c,r),w=$('#wrap');requestAnimationFrame(()=>w.scrollTo({left:x+18-w.clientWidth/2,top:y+18-w.clientHeight/2}))}
+function goTo(v){
+ v=String(v).trim().toUpperCase();const m=$('#gomsg');if(!v){m.textContent='';return}
+ for(let c=0;c<cfg.cols;c++)for(let r=0;r<cfg.rows;r++)if(label(c,r)===v){select(c+'_'+r);const[x,y]=ctr(c,r),w=$('#wrap');w.scrollTo({left:x+18-w.clientWidth/2,top:y+18-w.clientHeight/2,behavior:'smooth'});m.textContent='';return}
+ m.textContent='No hex '+v+' on this map.';
+}
+
+/* ---------- map pointer ---------- */
+const svg=$('#map');let drag=false,stroke=null,upMode=null,lastK=null;
+const hexAt=e=>document.elementFromPoint(e.clientX,e.clientY)?.closest?.('[data-k]')?.dataset.k||null;
+function select(k){sel=k;render();renderInsp()}
+svg.addEventListener('pointerdown',e=>{
+ const k=hexAt(e);if(!k)return;
+ if(!gmView()||tool==='select'){select(k);return}
+ if(tool==='party'){moveParty(k);select(k);return}
+ if(tool==='wall'||tool==='river'){const R=svg.getBoundingClientRect(),[c,r]=pk(k),[x,y]=ctr(c,r);const ang=Math.atan2(e.clientY-R.top-y,e.clientX-R.left-x)*180/Math.PI;begin();toggleEdge(tool==='wall'?'w':'rv',k,Math.floor(((ang%360)+360)%360/60)%6);end();select(k);return}
+ e.preventDefault();try{svg.setPointerCapture(e.pointerId)}catch{}
+ drag=true;stroke=new Set();upMode=null;lastK=null;begin();paint(k);
+});
+svg.addEventListener('pointermove',e=>{if(drag){const k=hexAt(e);if(k)paint(k)}});
+const stop=()=>{if(drag){drag=false;end();if(sel)renderInsp()}};
+svg.addEventListener('pointerup',stop);svg.addEventListener('pointercancel',stop);
+function paint(k){
+ if(tool==='road'){if(k===lastK)return;if(lastK){const i=sideTo(lastK,k);if(i>=0)toggleEdge('rd',lastK,i,brush.road==='add')}lastK=k;return}
+ if(stroke.has(k))return;stroke.add(k);const g=H[k]||BLANK;
+ if(tool==='terrain')patch(k,{t:brush.t});
+ else if(tool==='owner')patch(k,{o:brush.o});
+ else if(tool==='state')patch(k,{s:brush.s});
+ else if(tool==='region')patch(k,{rg:brush.rg});
+ else if(tool==='upgrade'){if(upMode===null)upMode=!g.up.includes(brush.up);const s=new Set(g.up);upMode?s.add(brush.up):s.delete(brush.up);patch(k,{up:UPS.map(u=>u[0]).filter(u=>s.has(u))})}
+}
+
+/* ---------- inspector ---------- */
+function wallPicker(w,f='w'){
+ let s=`<svg class="wp" data-f="${f}" viewBox="-62 -56 124 112" role="group" aria-label="${EDGEF[f]} on each edge">`;
+ for(let i=0;i<6;i++){const a=Math.PI/3*i,b=Math.PI/3*(i+1),p=[r1(40*Math.cos(a)),r1(40*Math.sin(a))],q=[r1(40*Math.cos(b)),r1(40*Math.sin(b))],m=Math.PI/3*(i+.5);
+  s+=`<line class="e ${f}${w.includes(i)?' on':''}" x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}"/><line class="h" data-i="${i}" tabindex="0" role="button" aria-label="${SIDES[i]} ${EDGEF[f].toLowerCase()} ${w.includes(i)?'on':'off'}" x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}"/><text x="${r1(52*Math.cos(m))}" y="${r1(50*Math.sin(m))}">${SIDES[i]}</text>`}
+ return s+'</svg>';
+}
+function renderInsp(){
+ const el=$('#insp');
+ if(!sel){
+  const any=Object.keys(H).length;
+  el.innerHTML=`<h3>Hex details</h3><p class="mute">${gmView()?'Choose a hex to edit it, or pick a brush and paint across the map.':(!isGM&&!any?'The GM has not revealed any of the map yet.':'Tap a hex to see what the party knows about it.')}</p>
+  <h3>Key</h3><div class="leg"><div><svg width="22" height="20" viewBox="-11 -10 22 20"><polygon points="${hexPts(9)}" fill="#a5c973" stroke="rgba(0,0,0,.3)"/></svg>Explored</div><div><svg width="22" height="20" viewBox="-11 -10 22 20"><polygon points="${hexPts(9)}" fill="#a5c973" stroke="rgba(0,0,0,.3)"/><polygon points="${hexPts(9)}" fill="url(#hv)"/></svg>Visible, seen from afar</div><div><svg width="22" height="20" viewBox="-11 -10 22 20"><polygon points="${hexPts(9)}" class="fogp" style="fill:var(--fog)"/></svg>Unexplored</div><div><svg width="22" height="22" viewBox="0 0 24 26"><use href="#party" width="24" height="26"/></svg>The party</div></div>`;
+  return;
+ }
+ const[c,r]=pk(sel),id=label(c,r);
+ const head=`<div class="hx"><span class="hid">${id}</span><button class="btn x" id="xsel" aria-label="Close hex details">✕</button></div>`;
+ if(gmView()){
+  const g=H[sel]||BLANK;
+  el.innerHTML=head+`
+  <label class="f" for="i-n" style="margin-top:6px">Name</label><input id="i-n" type="text" maxlength="60" value="${esc(g.n)}" placeholder="e.g. Thornwick Vale">
+  <div class="two"><div><label class="f" for="i-t">Terrain</label><select id="i-t">${TERR.map(t=>`<option value="${t[0]}"${g.t===t[0]?' selected':''}>${t[1]}</option>`).join('')}</select></div>
+  <div><label class="f" for="i-o">Owner</label><select id="i-o"><option value="">Neutral</option>${cfg.factions.map(f=>`<option value="${esc(f.id)}"${g.o===f.id?' selected':''}>${esc(f.name)}</option>`).join('')}</select></div></div>
+  <label class="f" for="i-rg">Region</label><select id="i-rg"><option value="">None</option>${cfg.regions.map(x=>`<option value="${esc(x.id)}"${g.rg===x.id?' selected':''}>${esc(x.name||'Unnamed')}</option>`).join('')}</select>
+  <span class="f">Exploration</span><div class="seg" id="i-s">${STATES.map(s=>`<button class="btn${g.s===s[0]?' on':''}" data-v="${s[0]}" aria-pressed="${g.s===s[0]}">${s[1]}</button>`).join('')}</div>
+  <span class="f">Upgrades and landmarks</span><div class="chips" id="i-up">${UPS.map(u=>`<button class="btn chip${g.up.includes(u[0])?' on':''}" data-v="${u[0]}" aria-pressed="${g.up.includes(u[0])}"><svg class="ico"><use href="#u-${u[0]}"/></svg>${u[1]}</button>`).join('')}</div>
+  <span class="f">Edges (click an edge to toggle)</span><div class="pick3"><div><span class="mute">Walls</span>${wallPicker(g.w,'w')}</div><div><span class="mute">Rivers</span>${wallPicker(g.rv,'rv')}</div><div><span class="mute">Roads</span>${wallPicker(g.rd,'rd')}</div></div>
+  <div class="row" style="margin-top:8px"><button class="btn" id="i-party">${party.k===sel?'The party is here':'Move party here'}</button></div>
+  <label class="f" for="i-pn">Player notes, shown once visible</label><textarea id="i-pn" placeholder="What the party has learned here">${esc(g.pn)}</textarea>
+  <label class="f" for="i-gn">GM notes, never shown to players</label><textarea id="i-gn" class="gm" placeholder="Secrets, encounters, hooks">${esc(g.gn)}</textarea>`;
+ }else{
+  const d=view(sel);
+  if(!d){el.innerHTML=head+`<p class="mute">Unexplored. Nothing is known about this hex yet.</p>`+(party.k===sel?'<p>The party is here.</p>':'');return}
+  const f=fac(d.o),g=reg(d.rg);
+  el.innerHTML=head+(d.n?`<p class="sub">${esc(d.n)}</p>`:'')+`<dl class="kv">
+   <dt>Terrain</dt><dd><span class="dot" style="background:${TC[d.t].col}"></span> ${TC[d.t].name}</dd>
+   <dt>Owner</dt><dd>${f?`<span class="dot" style="background:${f.color}"></span> ${esc(f.name)}`:'Neutral'}</dd>
+   ${g?`<dt>Region</dt><dd>${esc(g.name)}</dd>`:''}
+   <dt>Status</dt><dd>${SN[d.s]}${party.k===sel?', the party is here':''}</dd>
+   ${d.up.length?`<dt>Landmarks</dt><dd>${d.up.map(u=>UN[u]).join(', ')}</dd>`:''}
+   ${d.w.length?`<dt>Walls</dt><dd>${d.w.map(i=>SIDES[i]).join(', ')} edge${d.w.length>1?'s':''}</dd>`:''}
+   ${d.rv.length?`<dt>Rivers</dt><dd>${d.rv.map(i=>SIDES[i]).join(', ')} edge${d.rv.length>1?'s':''}</dd>`:''}
+   ${d.rd.length?`<dt>Roads</dt><dd>Lead ${d.rd.map(i=>SIDES[i]).join(', ')}</dd>`:''}
+  </dl>`+(d.s==='v'?'<p class="mute">Seen from afar. The party has not been here yet.</p>':'')+`<h3>Notes</h3>${d.pn?`<div class="notes">${esc(d.pn)}</div>`:'<p class="mute">No notes yet.</p>'}`;
+ }
+}
+function hexPts(R){return[0,1,2,3,4,5].map(i=>{const a=Math.PI/3*i;return r1(R*Math.cos(a))+','+r1(R*Math.sin(a))}).join(' ')}
+const I=$('#insp');
+I.addEventListener('click',e=>{
+ if(e.target.closest('#xsel')){sel=null;render();renderInsp();return}
+ const w=e.target.closest('line.h');if(w&&sel){begin();toggleEdge(w.closest('svg').dataset.f,sel,+w.dataset.i);end();renderInsp();return}
+ const b=e.target.closest('button');if(!b||!sel)return;
+ if(b.id==='i-party'){moveParty(sel);renderInsp();return}
+ if(b.parentElement.id==='i-s'){begin();patch(sel,{s:b.dataset.v});end();renderInsp()}
+ if(b.parentElement.id==='i-up'){const s=new Set((H[sel]||BLANK).up);s.has(b.dataset.v)?s.delete(b.dataset.v):s.add(b.dataset.v);begin();patch(sel,{up:UPS.map(u=>u[0]).filter(u=>s.has(u))});end();renderInsp()}
+});
+I.addEventListener('keydown',e=>{const w=e.target.closest?.('line.h');if(w&&(e.key==='Enter'||e.key===' ')){e.preventDefault();const f=w.closest('svg').dataset.f;begin();toggleEdge(f,sel,+w.dataset.i);end();renderInsp();I.querySelector(`svg[data-f="${f}"] line.h[data-i="${w.dataset.i}"]`)?.focus()}});
+const SELF={'i-t':'t','i-o':'o','i-rg':'rg'},TXT={'i-n':'n','i-pn':'pn','i-gn':'gn'};
+I.addEventListener('change',e=>{
+ const t=e.target;
+ if(SELF[t.id]){begin();patch(sel,{[SELF[t.id]]:t.value});end();return}
+ if(TXT[t.id]&&txtSnap&&txtSnap.k===sel){const now=H[sel]||null;if(JSON.stringify(now)!==JSON.stringify(txtSnap.v)){undo.push(new Map([[sel,txtSnap.v]]));tick()}txtSnap=null}
+});
+I.addEventListener('focusin',e=>{if(TXT[e.target.id])txtSnap={k:sel,v:H[sel]?structuredClone(H[sel]):null}});
+I.addEventListener('input',e=>{const f=TXT[e.target.id];if(!f||!sel)return;H[sel]={...(H[sel]||BLANK),[f]:e.target.value};mark(sel);if(f==='n')render()});
+
+/* ---------- header, settings ---------- */
+$('#pv').addEventListener('click',()=>{preview=!preview;applyRole();renderTools();render();renderInsp()});
+function applyRole(){
+ $('#title').textContent=cfg.name||'Hexcrawl';document.title=(cfg.name||'Hexcrawl')+' · Hexcrawl Tracker';
+ const ro=$('#role');ro.textContent=gmView()?'GM view':isGM?'Player preview':'Player view';ro.className='pill'+(gmView()?'':' pl');
+ $('#pv').hidden=$('#setb').hidden=!isGM;$('#pv').textContent=preview?'Back to GM view':'Preview as player';$('#pv').classList.toggle('on',preview);
+}
+const dlg=$('#dlg');
+$('#setb').addEventListener('click',()=>{fillSettings();$('#s-msg').textContent='';dlg.showModal()});
+function fillSettings(){
+ $('#s-name').value=cfg.name;$('#s-cols').value=cfg.cols;$('#s-rows').value=cfg.rows;$('#s-scheme').value=cfg.scheme;
+ $('#s-fac').innerHTML=cfg.factions.map((f,i)=>`<div class="frow"><input type="color" value="${f.color}" data-fi="${i}" data-p="color" aria-label="Colour for ${esc(f.name)}"><input type="text" value="${esc(f.name)}" data-fi="${i}" data-p="name" maxlength="40" aria-label="Faction name"><button type="button" class="btn" data-fdel="${i}" aria-label="Remove ${esc(f.name)}">✕</button></div>`).join('');
+ $('#s-reg').innerHTML=cfg.regions.map((g,i)=>`<div class="frow"><input type="text" value="${esc(g.name)}" data-ri="${i}" maxlength="50" aria-label="Region name"><button type="button" class="btn" data-rdel="${i}" aria-label="Remove ${esc(g.name)}">✕</button></div>`).join('');
+}
+function cfgChanged(full){cfg=clean(cfg);cfgDirty=true;queue();applyRole();if(full){renderTools()}else tick();render();if(!editing())renderInsp()}
+const newId=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+dlg.addEventListener('input',e=>{
+ const t=e.target;
+ if(t.id==='s-name'){cfg.name=t.value;cfgChanged()}
+ else if(t.id==='s-cols'||t.id==='s-rows'){const v=nclamp(t.value,1,60,null);if(v){cfg[t.id==='s-cols'?'cols':'rows']=v;cfgChanged()}}
+ else if(t.id==='s-scheme'){cfg.scheme=t.value;cfgChanged()}
+ else if(t.dataset.fi){cfg.factions[+t.dataset.fi][t.dataset.p]=t.value;cfgChanged(true)}
+ else if(t.dataset.ri){cfg.regions[+t.dataset.ri].name=t.value;cfgChanged(true)}
+});
+let armed=null;
+dlg.addEventListener('click',async e=>{
+ const b=e.target.closest('button');if(!b)return;const msg=$('#s-msg');
+ if(b.dataset.fdel){cfg.factions.splice(+b.dataset.fdel,1);cfgChanged(true);fillSettings()}
+ if(b.dataset.rdel){cfg.regions.splice(+b.dataset.rdel,1);cfgChanged(true);fillSettings()}
+ if(b.id==='s-addf'){const pal=['#d9472b','#2b6fd9','#e0b021','#7b3fb5','#1f9d72','#e07a1f','#c2307a','#4a5560'];cfg.factions.push({id:newId('f'),name:'Faction '+(cfg.factions.length+1),color:pal[cfg.factions.length%pal.length]});cfgChanged(true);fillSettings()}
+ if(b.id==='s-addr'){cfg.regions.push({id:newId('r'),name:'Region '+(cfg.regions.length+1)});cfgChanged(true);fillSettings()}
+ if(b.id==='s-rev'||b.id==='s-hide'){
+  if(armed!==b.id){armed=b.id;const o=b.textContent;b.textContent='Click again to confirm';setTimeout(()=>{if(armed===b.id){armed=null;b.textContent=o}},3500);return}
+  armed=null;b.textContent=b.id==='s-rev'?'Mark every hex explored':'Mark every hex unexplored';
+  begin();for(let c=0;c<cfg.cols;c++)for(let r=0;r<cfg.rows;r++)patch(c+'_'+r,{s:b.id==='s-rev'?'e':'u'});end();msg.textContent='Done. Undo reverses it.';
+ }
+ if(b.id==='s-dl'){
+  const data=JSON.stringify(backup(),null,1),fn=(cfg.name||'hexcrawl').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-').toLowerCase()+'-'+today()+'.json';
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=fn;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);msg.textContent='Backup saved as '+fn+'.';
+ }
+ if(b.id==='s-copy'){const data=JSON.stringify(backup());try{await navigator.clipboard.writeText(data);msg.textContent='Copied the whole map to your clipboard.'}catch{const t=$('#s-json');t.value=data;t.select();msg.textContent='Copying was blocked. The JSON is in the box above: select it and copy.'}}
+ if(b.id==='s-restore')restore($('#s-json').value);
+});
+$('#s-file').addEventListener('change',async e=>{const f=e.target.files[0];if(f)restore(await f.text());e.target.value=''});
+function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function backup(){return{app:'hexcrawl-tracker',version:1,saved:new Date().toISOString(),cfg,party,hexes:H}}
+function restore(txt){
+ const msg=$('#s-msg');let b;try{b=JSON.parse(txt)}catch{msg.textContent='That is not valid backup JSON.';return}
+ if(!b||typeof b!=='object'||!b.hexes||!b.cfg){msg.textContent='That file is not a Hexcrawl backup.';return}
+ const nh={};for(const k in b.hexes)if(/^\d{1,2}_\d{1,2}$/.test(k)){const d=cleanHex(b.hexes[k]);if(d)nh[k]=d}
+ begin();for(const k of new Set([...Object.keys(H),...Object.keys(nh)])){const v=nh[k]||null,old=H[k]||null;if(JSON.stringify(v)===JSON.stringify(old))continue;rec(k);if(v)H[k]=v;else delete H[k];mark(k)}end();
+ cfg=clean(b.cfg);party=cleanParty(b.party);partyDirty=true;cfgChanged(true);fillSettings();renderInsp();
+ msg.textContent='Restored '+Object.keys(nh).length+' hexes. Saving to the shared map now.';
+}
+
+/* ---------- sample region ---------- */
+$('#e-close').addEventListener('click',()=>{emptyClosed=true;render()});
+$('#e-sample').addEventListener('click',()=>{
+ emptyClosed=true;const{cols,rows}=cfg,cx=Math.floor(cols/2),cy=Math.floor(rows/2),F=cfg.factions;
+ if(!cfg.regions.length){cfg.regions=[{id:newId('r'),name:'The Greywood'},{id:newId('r'),name:'Saltmarch'}];cfgChanged(true)}
+ const[R1,R2]=cfg.regions;
+ begin();
+ for(let c=0;c<cols;c++)for(let r=0;r<rows;r++){
+  const n=Math.sin(c*.55+r*.3)+Math.cos(r*.7-c*.2)+Math.sin((c+r)*.21)*1.3;
+  const t=c<2||(c<4&&r>rows*.6)?'sea':c<3||(c<5&&r>rows*.6)?'coast':n>1.7?'mount':n>1?'hills':n>.3?'forest':n>-.4?'plains':n>-1.1?'grass':r>rows*.6?'swamp':'desert';
+  const d=Math.hypot(c-cx,(r-cy)*1.15),s=d<2.6?'e':d<4.6?'v':'u';
+  const o=F[0]&&c<cx-1&&r<cy+1&&c>2?F[0].id:F[1]&&c>cx+3&&r>cy-2?F[1].id:'';
+  const rg=R1&&t==='forest'&&c>cx?R1.id:R2&&(t==='swamp'||t==='coast')?R2.id:'';
+  patch(c+'_'+r,{t,s,o,rg});
+ }
+ const k=cx+'_'+cy;patch(k,{t:'plains',up:['city'],s:'e',n:'Brannock',o:F[0]?.id||'',pn:'A walled market town. The reeve pays 5 gp a head for wolf pelts.',gn:'The reeve secretly pays tribute to the bandits in the hills to the east.'});
+ for(let i=0;i<6;i++)toggleWall(k,i);
+ const S1=nbk(cx,cy,1),N1=nbk(cx,cy,4);if(S1)patch(S1,{t:'plains',up:['farm']});if(N1)patch(N1,{t:'hills',up:['mine']});
+ const far=nbk(cx+2,cy-1,5);if(far)patch(far,{up:['ruins'],n:'Old Watch'});
+ let rc=cx+3;for(let r=0;r<rows;r++){const kk=rc+'_'+r;if(inb(rc,r)){toggleEdge('rv',kk,2,true);toggleEdge('rv',kk,3,true)}}
+ let p=k;for(let j=0;j<5;j++){const[c,r]=pk(p),n=nbk(c,r,j%2?0:5);if(!n)break;toggleEdge('rd',p,j%2?0:5,true);p=n}
+ {const[c,r]=pk(k),n=nbk(c,r,2);if(n){toggleEdge('rd',k,2,true);const[c2,r2]=pk(n),n2=nbk(c2,r2,2);if(n2)toggleEdge('rd',n,2,true)}}
+ end();moveParty(k);centred=false;setTimeout(centreParty,50);
+});
+
+/* ---------- 3D view ---------- */
+let mode3=false,T3=null,b3T=0;
+const H3={none:.4,plains:.5,grass:.5,forest:.55,jungle:.55,hills:.8,mount:1.15,desert:.48,tundra:.52,swamp:.32,coast:.22,sea:.12,waste:.46};
+function loadScript(srcs){return new Promise((res,rej)=>{const go=i=>{if(i>=srcs.length)return rej(new Error('load'));const s=document.createElement('script');s.src=srcs[i];s.onload=()=>res();s.onerror=()=>{s.remove();go(i+1)};document.head.appendChild(s)};go(0)})}
+async function set3D(on){
+ mode3=on;$('#v3').hidden=!on;$('#map').style.display=on?'none':'';if(on)$('#wrap').scrollTo(0,0);
+ renderTools();render();
+ if(!on)return;
+ if(!T3){
+  const m=$('#v3msg');m.hidden=false;m.textContent='Loading the 3D view…';
+  try{if(!window.THREE)await loadScript(['https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js','https://unpkg.com/three@0.149.0/build/three.min.js','https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js']);init3()}
+  catch(e){m.textContent='The 3D view could not start in this browser. The 2D map still works.';return}
+  m.hidden=true;
+ }
+ build3();if(!raf3)loop3();
+}
+function init3(){
+ const el=$('#v3');let renderer;
+ try{renderer=new THREE.WebGLRenderer({antialias:true})}catch(e){throw e}
+ renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+ el.prepend(renderer.domElement);
+ const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(38,1,.1,600);
+ scene.add(new THREE.HemisphereLight(0xf6f2e4,0x55665a,.85));
+ const sun=new THREE.DirectionalLight(0xfff1d8,1.0);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0008;scene.add(sun,sun.target);
+ const world=new THREE.Group();scene.add(world);
+ const party=new THREE.Group();
+ const pm=new THREE.MeshStandardMaterial({color:0xd9472b,roughness:.5});
+ const pin=new THREE.Mesh(new THREE.ConeGeometry(.22,.6,16),pm);pin.rotation.x=Math.PI;pin.position.y=.3;pin.castShadow=true;
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.24,20,14),pm);head.position.y=.72;head.castShadow=true;
+ const dotm=new THREE.Mesh(new THREE.SphereGeometry(.1,12,8),new THREE.MeshStandardMaterial({color:0xffffff}));dotm.position.set(0,.74,.18);
+ party.add(pin,head,dotm);scene.add(party);
+ const ring=new THREE.Mesh(new THREE.TorusGeometry(.93,.05,6,6),new THREE.MeshBasicMaterial({color:0xd9472b}));ring.rotation.x=Math.PI/2;scene.add(ring);
+ T3={renderer,scene,cam,sun,world,party,ring,keys:[],hexMesh:null,hgt:{},o:{th:0,ph:.85,dist:30,tx:0,tz:0},fitted:false,ray:new THREE.Raycaster()};
+ const ro3=new ResizeObserver(()=>{const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;renderer.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix()});ro3.observe(el);
+ // orbit controls
+ const cv=renderer.domElement,pts=new Map();let moved=0,pinch=0;
+ cv.addEventListener('contextmenu',e=>e.preventDefault());
+ cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY,b:e.button,sh:e.shiftKey});moved=0;if(pts.size===2){const[a,b]=[...pts.values()];pinch=Math.hypot(a.x-b.x,a.y-b.y)}});
+ cv.addEventListener('pointermove',e=>{const p=pts.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;moved+=Math.abs(dx)+Math.abs(dy);const o=T3.o;
+  if(pts.size===2){p.x=e.clientX;p.y=e.clientY;const[a,b]=[...pts.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);if(pinch)o.dist=Math.min(150,Math.max(4,o.dist*pinch/d));pinch=d;return}
+  if(p.b===2||p.sh){const k=o.dist*.0016,c=Math.cos(o.th),s=Math.sin(o.th);o.tx-=(dx*c+dy*s)*k;o.tz-=(-dx*s+dy*c)*k}
+  else{o.th-=dx*.006;o.ph=Math.min(1.38,Math.max(.15,o.ph-dy*.005))}
+  p.x=e.clientX;p.y=e.clientY});
+ const up=e=>{const was=pts.has(e.pointerId);pts.delete(e.pointerId);if(pts.size<2)pinch=0;if(was&&moved<6&&e.type==='pointerup')pick3(e)};
+ cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+ cv.addEventListener('wheel',e=>{e.preventDefault();T3.o.dist=Math.min(150,Math.max(4,T3.o.dist*Math.exp(e.deltaY*.0012)))},{passive:false});
+}
+function pick3(e){
+ if(!T3.hexMesh)return;const R=T3.renderer.domElement.getBoundingClientRect();
+ const v=new THREE.Vector2((e.clientX-R.left)/R.width*2-1,-(e.clientY-R.top)/R.height*2+1);
+ T3.ray.setFromCamera(v,T3.cam);const hit=T3.ray.intersectObject(T3.hexMesh)[0];
+ if(hit&&hit.instanceId!=null){const k=T3.keys[hit.instanceId];if(gmView()&&tool==='party'){moveParty(k)}select(k)}
+}
+const P3=(c,r)=>[c*1.5-(cfg.cols-1)*.75,R3*(r+.5)+(c&1?R3/2:0)-R3*(cfg.rows+.5)/2];
+function disposeTree(g){g.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()})}
+function build3(){
+ if(!T3)return;const{world}=T3;disposeTree(world);world.clear();
+ const{cols,rows}=cfg,N=cols*rows,col=new THREE.Color(),m4=new THREE.Matrix4(),q=new THREE.Quaternion(),Y=new THREE.Vector3(0,1,0),pos=new THREE.Vector3(),scl=new THREE.Vector3();
+ const hg=new THREE.CylinderGeometry(.97,.97,1,6);hg.rotateY(Math.PI/6);hg.translate(0,.5,0);
+ const hm=new THREE.InstancedMesh(hg,new THREE.MeshStandardMaterial({roughness:.92,flatShading:true}),N);hm.receiveShadow=true;hm.castShadow=true;
+ const keys=[],hgt={},fogC=new THREE.Color('#a3aaa2'),dark=new THREE.Color('#3c4440'),haze=new THREE.Color('#e9eef0');
+ // instanced helpers
+ const pools=new Map();
+ const pool=(id,mk,color,shadow=true)=>{if(!pools.has(id))pools.set(id,{mk,color,shadow,list:[]});return pools.get(id)};
+ const put=(p,x,y,z,sx=1,sy=1,sz=1,ry=0,c=null)=>p.list.push([x,y,z,sx,sy,sz,ry,c]);
+ const G={
+  tree:()=>{const g=new THREE.ConeGeometry(.17,.48,7);g.translate(0,.24,0);return g},
+  palm:()=>{const g=new THREE.ConeGeometry(.2,.55,6);g.translate(0,.27,0);return g},
+  peak:()=>{const g=new THREE.ConeGeometry(.62,1.05,5);g.translate(0,.52,0);return g},
+  snow:()=>{const g=new THREE.ConeGeometry(.24,.36,5);g.translate(0,.18,0);return g},
+  hill:()=>{const g=new THREE.SphereGeometry(.36,10,6,0,Math.PI*2,0,Math.PI/2);return g},
+  cloud:()=>new THREE.SphereGeometry(.38,12,8),
+  box:()=>{const g=new THREE.BoxGeometry(1,1,1);g.translate(0,.5,0);return g},
+  cone4:()=>{const g=new THREE.ConeGeometry(1,1,4);g.rotateY(Math.PI/4);g.translate(0,.5,0);return g},
+  cyl:()=>{const g=new THREE.CylinderGeometry(1,1,1,10);g.translate(0,.5,0);return g},
+  lay:()=>{const g=new THREE.CylinderGeometry(1,1,1,10);g.rotateZ(Math.PI/2);g.translate(0,1,0);return g},
+  oct:()=>new THREE.OctahedronGeometry(1),
+  edge:()=>new THREE.BoxGeometry(1,1,1),
+ };
+ const UP3={
+  city:[['box','#ece6d8',0,0,0,.4,.34,.4],['box','#ece6d8',.18,0,.16,.15,.6,.15],['cone4','#b5452f',.18,.6,.16,.14,.22,.14],['cone4','#b5452f',0,.34,0,.3,.2,.3]],
+  village:[['box','#c89a6a',0,0,0,.2,.16,.2],['cone4','#7a3b22',0,.16,0,.18,.16,.18],['box','#c89a6a',.2,0,.12,.14,.12,.14],['cone4','#7a3b22',.2,.12,.12,.13,.12,.13]],
+  farm:[['box','#e2c25a',0,0,0,.5,.03,.38],['box','#c9a43b',0,.03,0,.5,.015,.06]],
+  mine:[['box','#3a332d',0,0,0,.28,.24,.14],['box','#8a5a2b',0,.24,0,.34,.05,.18]],
+  quarry:[['box','#9b958c',-.1,0,0,.18,.14,.18],['box','#b9b3aa',.12,0,.07,.14,.1,.14],['box','#a8a298',.02,0,-.12,.12,.08,.12]],
+  lumber:[['lay','#a8723f',0,0,0,.36,.07,.07],['lay','#a8723f',0,0,.15,.36,.07,.07],['lay','#8f5f33',0,.12,.075,.36,.07,.07]],
+  tower:[['cyl','#d8d2c4',0,0,0,.1,.7,.1],['cone4','#b5452f',0,.7,0,.15,.24,.15]],
+  ruins:[['box','#8a8277',-.12,0,0,.08,.32,.08],['box','#8a8277',.1,0,.06,.08,.18,.08],['box','#8a8277',0,0,-.1,.22,.05,.07]],
+  shrine:[['box','#f2efe6',-.11,0,0,.05,.32,.05],['box','#f2efe6',.11,0,0,.05,.32,.05],['box','#f2efe6',0,.32,0,.34,.05,.18]],
+  poi:[['oct','#d9472b',0,.42,0,.13,.18,.13]],
+ };
+ const SLOTS=[[0,0],[.38,.22],[-.38,.22],[0,-.42]];
+ let i=0;
+ for(let c=0;c<cols;c++)for(let r=0;r<rows;r++,i++){
+  const k=c+'_'+r,d=view(k),[x,z]=P3(c,r);keys.push(k);
+  let h,cc;
+  if(!d){h=.28;cc=fogC.clone();
+   const cp=pool('cloud','cloud','#ffffff',false);[[-.3,.55,-.1,1],[.25,.6,.05,1.15],[0,.72,.3,.8]].forEach(([a,b,e,s])=>put(cp,x+a,b,z+e,s,.7*s,s))}
+  else{h=H3[d.t]??.45;cc=new THREE.Color(TC[d.t].col);
+   if(gmView()){if(showFog&&d.s==='u')cc.lerp(dark,.5);else if(showFog&&d.s==='v')cc.lerp(dark,.2)}
+   else if(d.s==='v')cc.lerp(haze,.3);
+   const hasUp=d.up.length>0,rnd=((c*73856093)^(r*19349663))>>>0,jit=n=>((rnd>>n)&15)/15-.5;
+   const trees=(id,kind,colr,spots)=>{const p=pool(id,kind,colr);spots.forEach(([a,b],j)=>put(p,x+a+jit(j)*.12,h,z+b+jit(j+4)*.12,1,.85+jit(j+8)*.4,1))};
+   if(d.t==='forest')trees('tree','tree','#2f5f2c',hasUp?[[-.5,-.35],[.5,-.3],[0,.55]]:[[-.4,-.3],[.35,-.25],[0,.3],[-.1,-.55],[.5,.25]]);
+   if(d.t==='jungle')trees('palm','palm','#1e5530',hasUp?[[-.5,-.35],[.5,-.3],[-.3,.55],[.3,.55]]:[[-.45,-.3],[.4,-.3],[0,.25],[-.15,-.6],[.55,.25],[-.5,.3],[.2,-.05]]);
+   if(d.t==='swamp')trees('tree','tree','#2f5f2c',[[-.45,.2],[.4,-.35]]);
+   if(d.t==='mount'){const p=pool('peak','peak','#7d746b'),s=pool('snow','snow','#f4f6f7');const big=hasUp?[[-.35,-.3,.8]]:[[0,-.05,1],[-.48,.3,.6],[.5,.25,.65]];big.forEach(([a,b,sc])=>{put(p,x+a,h,z+b,sc,sc,sc);put(s,x+a,h+.69*sc,z+b,sc,sc,sc)})}
+   if(d.t==='hills'){const p=pool('hill','hill','#a8925a');(hasUp?[[-.45,-.35],[.45,-.3]]:[[-.3,-.2],[.35,-.1],[0,.4]]).forEach(([a,b])=>put(p,x+a,h,z+b,1,.7,1))}
+   d.up.slice(0,4).forEach((u,j)=>{const[sx,sz]=SLOTS[j];(UP3[u]||[]).forEach(([g,colr,a,b,e,w,hh,dd],n)=>put(pool(u+n,g,colr),x+sx+a,h+b,z+sz+e,w,hh,dd))});
+   // faction borders, walls, rivers, roads
+   const f=fac(d.o);
+   for(let s=0;s<6;s++){
+    const n=nbk(c,r,s),nd=n?view(n):null,a0=Math.PI/3*s,a1=Math.PI/3*(s+1);
+    const ex=(rad)=>{const px=x+rad*Math.cos(a0),pz=z+rad*Math.sin(a0),qx=x+rad*Math.cos(a1),qz=z+rad*Math.sin(a1);return[(px+qx)/2,(pz+qz)/2,Math.hypot(qx-px,qz-pz),-Math.atan2(qz-pz,qx-px)]};
+    const hn=nd?(H3[nd.t]??.45):.28;
+    if(f&&(!nd||nd.o!==d.o)){const[mx,mz,L,ry]=ex(.84);put(pool('bord','edge','#ffffff',false),mx,h+.03,mz,L*.92,.06,.11,ry,f.color)}
+    if(d.w.includes(s)){const[mx,mz,L,ry]=ex(.985),top=Math.max(h,hn);put(pool('wall','edge','#8d8476'),mx,top/2+.2,mz,L,top+.4,.13,ry)}
+    if(d.rv.includes(s)){const[mx,mz,L,ry]=ex(.985),lo=Math.min(h,hn);put(pool('river','edge','#2f78c4',false),mx,lo+.03,mz,L*1.02,.06,.26,ry)}
+    if(d.rd.includes(s)){const am=Math.PI/3*(s+.5),L=R3/2;put(pool('road','edge','#8a6236',false),x+Math.cos(am)*L/2,h+.012,z+Math.sin(am)*L/2,L+.06,.025,.13,-am)}
+   }
+  }
+  hgt[k]=h;pos.set(x,0,z);scl.set(1,h,1);q.identity();m4.compose(pos,q,scl);hm.setMatrixAt(i,m4);hm.setColorAt(i,cc);
+ }
+ hm.instanceMatrix.needsUpdate=true;if(hm.instanceColor)hm.instanceColor.needsUpdate=true;world.add(hm);
+ for(const[id,p]of pools){
+  if(!p.list.length)continue;
+  const geo=G[p.mk]();
+  const mat=new THREE.MeshStandardMaterial({color:p.list[0][7]?0xffffff:p.color,roughness:.8,flatShading:true,transparent:id==='cloud',opacity:id==='cloud'?.93:1});
+  const im=new THREE.InstancedMesh(geo,mat,p.list.length);im.castShadow=p.shadow;im.receiveShadow=true;
+  p.list.forEach(([x,y,z,sx,sy,sz,ry,c],j)=>{pos.set(x,y,z);q.setFromAxisAngle(Y,ry);scl.set(sx,sy,sz);m4.compose(pos,q,scl);im.setMatrixAt(j,m4);if(c)im.setColorAt(j,col.set(c))});
+  im.instanceMatrix.needsUpdate=true;if(im.instanceColor)im.instanceColor.needsUpdate=true;world.add(im);
+ }
+ T3.hexMesh=hm;T3.keys=keys;T3.hgt=hgt;
+ const W=cols*1.5+1,D=R3*(rows+.5),big=Math.max(W,D);
+ const sh=T3.sun.shadow.camera;sh.left=-big*.75;sh.right=big*.75;sh.top=big*.75;sh.bottom=-big*.75;sh.near=1;sh.far=big*4;sh.updateProjectionMatrix();
+ T3.sun.position.set(-big*.6,big*1.2,big*.5);T3.sun.target.position.set(0,0,0);
+ const th=document.documentElement.dataset.theme,dk=th==='dark'||(th!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);T3.scene.background=new THREE.Color(dk?'#0d1211':'#cdd3c6');
+ if(!T3.fitted){T3.fitted=true;T3.o.dist=big*1.15;T3.o.tx=0;T3.o.tz=0;if(party.k){const[c,r]=pk(party.k);if(inb(c,r)){const[x,z]=P3(c,r);T3.o.tx=x;T3.o.tz=z;T3.o.dist=Math.min(T3.o.dist,22)}}}
+}
+let raf3=0;const RM=matchMedia('(prefers-reduced-motion: reduce)');
+function loop3(){
+ if(!mode3||!T3){raf3=0;return}
+ const{cam,o,party:pt,ring,renderer,scene}=T3,t=performance.now()/1000;
+ cam.position.set(o.tx+o.dist*Math.sin(o.ph)*Math.sin(o.th),o.dist*Math.cos(o.ph),o.tz+o.dist*Math.sin(o.ph)*Math.cos(o.th));cam.lookAt(o.tx,0,o.tz);
+ const still=RM.matches;
+ if(party.k&&inb(...pk(party.k))){const[c,r]=pk(party.k),[x,z]=P3(c,r);pt.visible=true;pt.position.set(x,(T3.hgt[party.k]||.5)+.15+(still?0:Math.sin(t*2)*.06),z);pt.rotation.y=still?0:t*.6}else pt.visible=false;
+ if(sel&&inb(...pk(sel))){const[c,r]=pk(sel),[x,z]=P3(c,r);ring.visible=true;ring.position.set(x,(T3.hgt[sel]||.5)+.03,z)}else ring.visible=false;
+ renderer.render(scene,cam);raf3=requestAnimationFrame(loop3);
+}
+function sched3(){if(mode3&&T3){clearTimeout(b3T);b3T=setTimeout(build3,120)}}
+
+/* ---------- keyboard ---------- */
+document.addEventListener('keydown',e=>{
+ const inField=/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'');
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!inField&&gmView()){e.preventDefault();doUndo()}
+ if(e.key==='Escape'&&!dlg.open&&sel&&!inField){sel=null;render();renderInsp()}
+});
+
+/* ---------- Supabase storage (same shape as the old document store) ---------- */
+const SUPA_URL='https://chqmpyvxfqdcyzywvhyu.supabase.co',SUPA_KEY='sb_publishable_qSvCZ-smBnm3RXEWcPFuAw_ziM_GinN';
+let sb=null,session=null;
+const TBL={gm:['hexes_gm','k'],pub:['hexes_pub','k'],map:['meta','id']};
+const errOf=e=>{const c=String(e?.code||'');return{code:c==='42501'||/row-level security|permission/i.test(e?.message||'')?'invalid_argument':/fetch|network|timeout/i.test(e?.message||'')||!c?'unavailable':'error',message:e?.message||''}};
+const snapDoc=(id,data)=>({id,exists:!!data,data:()=>data||undefined,metadata:{fromCache:false,hasPendingWrites:false}});
+let chan=null;const live=[];
+function onLive(table,cb){live.push([table,cb]);if(!chan){chan=sb.channel('hexcrawl');setTimeout(()=>{for(const t of new Set(live.map(l=>l[0])))chan.on('postgres_changes',{event:'*',schema:'public',table:t},p=>live.filter(l=>l[0]===t).forEach(l=>l[1](p)));chan.subscribe()},0)}}
+function makeDb(){return{
+ doc(path){const[c,id]=path.split('/'),[t,key]=TBL[c];return{
+  async set(data){const{error}=await sb.from(t).upsert({[key]:id,data,updated_at:new Date().toISOString()});if(error)throw errOf(error)},
+  async delete(){const{error}=await sb.from(t).delete().eq(key,id);if(error)throw errOf(error)},
+  onSnapshot(next,err){
+   sb.from(t).select('data').eq(key,id).maybeSingle().then(({data,error})=>{if(error)return err&&err(errOf(error));next(snapDoc(id,data?.data))});
+   onLive(t,p=>{const row=p.eventType==='DELETE'?p.old:p.new;if(row?.[key]!==id)return;next(snapDoc(id,p.eventType==='DELETE'?null:row.data))});
+   return()=>{};
+  }}},
+ collection(c){const[t,key]=TBL[c];return{
+  onSnapshot(next,err){
+   (async()=>{const rows=[];for(let from=0;;from+=1000){const{data,error}=await sb.from(t).select(key+',data').range(from,from+999);if(error)return err&&err(errOf(error));rows.push(...data);if(data.length<1000)break}
+    next({docChanges:()=>rows.map(r=>({type:'added',doc:snapDoc(r[key],r.data)})),metadata:{fromCache:false}})})();
+   onLive(t,p=>{const del=p.eventType==='DELETE',row=del?p.old:p.new;if(!row?.[key])return;next({docChanges:()=>[{type:del?'removed':'modified',doc:snapDoc(row[key],del?null:row.data)}],metadata:{fromCache:false}})});
+   return()=>{};
+  }}}
+}}
+
+function applyAuth(){
+ $('#login').hidden=!!session;$('#logout').hidden=!session;
+ if(session&&!isGM){errMsg='Signed in, but this account is not a GM yet. See step 5 of the setup guide.';status()}
+}
+const ldlg=$('#ldlg');
+$('#login').addEventListener('click',()=>{$('#l-msg').textContent='';ldlg.showModal();$('#l-email').focus()});
+$('#l-cancel').addEventListener('click',()=>ldlg.close());
+$('#logout').addEventListener('click',async()=>{try{await sb.auth.signOut()}catch{}location.reload()});
+$('#lf').addEventListener('submit',async e=>{
+ e.preventDefault();const m=$('#l-msg'),email=$('#l-email').value.trim();if(!email||!sb)return;
+ m.textContent='Sending…';
+ const{error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin+location.pathname,shouldCreateUser:true}});
+ m.textContent=error?'Could not send the link: '+error.message:'Check your inbox for a sign-in link. You can close this.';
+});
+/* ---------- start ---------- */
+function goLocal(){local=true;isGM=true;ready=true;try{const s=JSON.parse(localStorage.getItem('hexcrawl-v1')||'null');if(s){cfg=clean(s.cfg);for(const k in s.H||{}){const d=cleanHex(s.H[k]);if(d)H[k]=d}party=cleanParty(s.party)}}catch{}refresh();setTimeout(centreParty,50)}
+function refresh(){applyRole();renderTools();render();renderInsp();status()}
+refresh();
+(async()=>{
+ if(!window.supabase?.createClient){goLocal();errMsg='Could not reach the database library. Working offline in this browser only.';status();return}
+ sb=supabase.createClient(SUPA_URL,SUPA_KEY);
+ try{session=(await sb.auth.getSession()).data.session}catch{}
+ sb.auth.onAuthStateChange((ev,s)=>{const was=!!session?.user;session=s;if(!!s?.user!==was)location.reload()});
+ db=makeDb();
+ if(session){try{const{data}=await sb.rpc('is_gm');isGM=data===true}catch{}}
+ applyAuth();
+ const T=setTimeout(()=>{errMsg='Can’t reach the saved map yet. Showing what has loaded so far.';status()},10000);
+ let synced=false;const resync=()=>{if(synced||!isGM)return;synced=true;for(const k in H){const g=H[k];if(g.s==='v'&&g.pn)mark(k)}};
+ const ok=m=>{if(!m.fromCache){clearTimeout(T);if(errMsg.startsWith('Can’t reach'))errMsg='';ready=true;status();render()}};
+ const onE=e=>{clearTimeout(T);errMsg=e?.code==='revoked'?'Access to this map changed. Reload to continue.':'The map could not be loaded ('+(e?.code||'error')+').';status()};
+ db.doc('map/cfg').onSnapshot(s=>{if(s.exists&&!cfgDirty&&!cfgBusy&&!dlg.open){cfg=clean(s.data());applyRole();renderTools();render();if(!editing())renderInsp()}ok(s.metadata)},onE);
+ db.doc('map/party').onSnapshot(s=>{if(!partyDirty&&!partyBusy){party=s.exists?cleanParty(s.data()):{k:'',trail:[]};render();setTimeout(centreParty,50)}},onE);
+ db.collection(isGM?'gm':'pub').onSnapshot(q=>{
+  for(const ch of q.docChanges()){const k=ch.doc.id;if(dirty.has(k)||writing.has(k))continue;if(ch.type==='removed')delete H[k];else{const d=cleanHex(ch.doc.data());if(d)H[k]=d}}
+  render();tick();if(sel&&!editing())renderInsp();ok(q.metadata);if(!q.metadata.fromCache)resync();
+ },onE);
+ refresh();
+})();
+}
+</script>
+</body>
+</html>
