@@ -49,4 +49,5 @@ Free Supabase projects pause after a week with no activity. `.github/workflows/k
 ## Credits
 
 - 3D models: [KayKit Medieval Hexagon Pack](https://kaylousberg.itch.io/kaykit-medieval-hexagon) by Kay Lousberg, CC0 (`assets/kaykit/LICENSE.txt`). Only the models the tracker uses are included.
+- Nature models: [Stylized Nature MegaKit](https://quaternius.com/packs/stylizednaturemegakit.html) (free Standard version) by Quaternius, CC0 (`assets/quaternius/LICENSE.txt`). Only the trees, bushes, grass and rocks the tracker uses are included, with textures downsized and normal maps dropped.
 - 3D rendering: [three.js](https://threejs.org) r149, MIT (`vendor/three/LICENSE`), served from this repo so the 3D view doesn't depend on a CDN.
