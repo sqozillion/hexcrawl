@@ -754,7 +754,7 @@ function build3T(){
   d.up.slice(0,4).forEach((u,j)=>{const[sx,sz]=many?SL[j]:[0,0],k2=many?.68:1;(UPM[u]?.(v,rnd)||[]).forEach(([n,a,b,s])=>put(n,x+sx+a*k2,z+sz+b*k2,s*k2,(rnd%6)*S6,dc))});
   for(let s=0;s<6;s++){const n=nbk(c,r,s),nd=n?view(n):null;
    if(d.w.includes(s)&&(s<3||!nd||!nd.w.includes((s+3)%6))){const a0=S6*s,a1=S6*(s+1),px=x+.985*Math.cos(a0),pz=z+.985*Math.sin(a0),qx=x+.985*Math.cos(a1),qz=z+.985*Math.sin(a1);
-    put('wall_straight',(px+qx)/2,(pz+qz)/2,1,-Math.atan2(qz-pz,qx-px),null,Math.hypot(qx-px,qz-pz)*.5,.5,.3)}}
+    put('wall_straight',(px+qx)/2,(pz+qz)/2,1,-Math.atan2(qz-pz,qx-px)+wallFlip(d,nd,s),null,Math.hypot(qx-px,qz-pz)*.5,.5,.3)}}
  }
  const missing=[...need].filter(n=>!MD[n]);
  if(missing.length){
@@ -845,6 +845,9 @@ const VARS=[['red',8],['yellow',50],['green',125],['blue',215]];
 function variant(id){const f=fac(id);if(!f)return'yellow';const c=new THREE.Color(f.color),hsl={};c.getHSL(hsl);const h=hsl.h*360;let best='yellow',bd=1e9;for(const[n,v]of VARS){const d=Math.min(Math.abs(h-v),360-Math.abs(h-v));if(d<bd){bd=d;best=n}}return best}
 const TOPC={none:'#8f8d86',plains:'#c8d27a',grass:'#93c66a',forest:'#74ae5c',jungle:'#559c50',hills:'#b6b26c',mount:'#9b958a',desert:'#e4ca8a',tundra:'#e2eaec',swamp:'#7c9762',coast:'#86c3d9',sea:'#4f97c4',waste:'#a68d76'};
 const HM={none:.45,plains:.5,grass:.5,forest:.5,jungle:.5,hills:.6,mount:.7,desert:.48,tundra:.5,swamp:.42,coast:.32,sea:.28,waste:.47};
+// Wall parapets face away from the enclosed hex: the side with more walls (then a settlement) counts as inside.
+const WSET=new Set(['city','district','village','tower']),wScore=d=>d?(d.w?.length||0)*10+((d.up||[]).some(u=>WSET.has(u))?5:0):-1;
+const wallFlip=(d,nd,s)=>{const a=wScore(d),b=wScore(nd);return (a>b||(a===b&&s<3))?Math.PI:0};
 const UPM={
  city:v=>[['building_castle_'+v,0,-.05,.34],['building_market_'+v,.42,.2,.26],['building_tavern_'+v,-.42,.22,.26],['building_well_'+v,0,.38,.24],
   ['building_home_A_'+v,.4,-.34,.22],['building_home_B_'+v,-.4,-.32,.22],['building_blacksmith_'+v,.05,-.5,.22]],
@@ -895,7 +898,7 @@ function build3M(){
    const n=nbk(c,r,s),nd=n?view(n):null,a0=S6*s,a1=S6*(s+1),hn=nd?(HM[nd.t]??.48):.3;
    const ex=rad=>{const px=x+rad*Math.cos(a0),pz=z+rad*Math.sin(a0),qx=x+rad*Math.cos(a1),qz=z+rad*Math.sin(a1);return[(px+qx)/2,(pz+qz)/2,Math.hypot(qx-px,qz-pz),-Math.atan2(qz-pz,qx-px)]};
    if(f&&(!nd||nd.o!==d.o)){const[mx,mz,L,ry]=ex(.84);strips.push([mx,h+.03,mz,L*.92,.06,.11,ry,f.color])}
-   if(d.w.includes(s)&&(s<3||!nd||!nd.w.includes((s+3)%6))){const[mx,mz,L,ry]=ex(.985);put('wall_straight',mx,Math.max(h,hn),mz,1,ry,null,L*.5,.5,.3)}
+   if(d.w.includes(s)&&(s<3||!nd||!nd.w.includes((s+3)%6))){const[mx,mz,L,ry]=ex(.985);put('wall_straight',mx,Math.max(h,hn),mz,1,ry+wallFlip(d,nd,s),null,L*.5,.5,.3)}
    if(d.rv.includes(s)){const[mx,mz,L,ry]=ex(.985);strips.push([mx,Math.min(h,hn)+.03,mz,L*1.02,.06,.24,ry,'#5aaedc'])}
    if(d.rd.includes(s)){const am=S6*(s+.5),L=R3/2;strips.push([x+Math.cos(am)*L/2,h+.012,z+Math.sin(am)*L/2,L+.06,.025,.15,-am,'#c9a874'])}
   }
