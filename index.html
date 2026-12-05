@@ -354,7 +354,7 @@ function renderTools(){
   h+=`<div id="brush">${brushHTML()}</div>`;
   h+=`<div class="row" style="margin-top:12px"><button class="btn" id="undo">Undo</button></div>`;
  }
- h+=`<h3>View</h3><div class="seg" style="margin-bottom:8px"><button class="btn${mode3?'':' on'}" id="m2d" aria-pressed="${!mode3}">2D map</button><button class="btn${mode3?' on':''}" id="m3d" aria-pressed="${mode3}">3D view</button></div>${mode3?'<p class="hint" style="margin:0 0 8px">Drag to rotate. Right-drag or Shift-drag to pan. Scroll or pinch to zoom. Click a hex for details. Paint in the 2D map.</p><label class="f" for="look3" style="margin-top:0">Look</label><select id="look3" style="margin-bottom:6px"><option value="terrain"'+(style3==='terrain'?' selected':'')+'>Painted terrain</option><option value="tiles"'+(style3==='tiles'?' selected':'')+'>Hex tiles</option><option value="simple"'+(style3==='simple'?' selected':'')+'>Simple shapes (fastest)</option></select>':''}<label class="f" for="zoom" style="margin-top:0">Zoom</label><input type="range" id="zoom" min="14" max="64" value="${S}">
+ h+=`<h3>View</h3><div class="seg" style="margin-bottom:8px"><button class="btn${mode3?'':' on'}" id="m2d" aria-pressed="${!mode3}">2D map</button><button class="btn${mode3?' on':''}" id="m3d" aria-pressed="${mode3}">3D view</button></div>${mode3?'<p class="hint" style="margin:0 0 8px">Drag to rotate. Right-drag or Shift-drag to pan. Scroll or pinch to zoom. Click a hex for details. Paint in the 2D map.</p><label class="f" for="look3" style="margin-top:0">Look</label><select id="look3" style="margin-bottom:6px"><option value="tiles"'+(style3==='tiles'?' selected':'')+'>Hex tiles</option><option value="terrain"'+(style3==='terrain'?' selected':'')+'>Painted terrain</option><option value="simple"'+(style3==='simple'?' selected':'')+'>Simple shapes (fastest)</option></select>':''}<label class="f" for="zoom" style="margin-top:0">Zoom</label><input type="range" id="zoom" min="14" max="64" value="${S}">
  <label class="ck"><input type="checkbox" id="ids"${showIds?' checked':''}>Hex IDs</label>`;
  if(gmView())h+=`<label class="ck"><input type="checkbox" id="fogt"${showFog?' checked':''}>Shade unexplored hexes</label>`;
  h+=`<h3>Find a hex</h3><input type="search" id="goto" placeholder="Type an ID, e.g. C4" autocomplete="off"><p class="hint" id="gomsg"></p>`;
@@ -403,7 +403,7 @@ $('#tools').addEventListener('input',e=>{
  if(t.id==='ids'){showIds=t.checked;render();remember()}
  if(t.id==='fogt'){showFog=t.checked;render()}
  if(t.id==='autorev')autoReveal=t.checked;
- if(t.id==='look3'){style3=t.value;try{localStorage.setItem('hexcrawl-style3',style3)}catch{}sched3()}
+ if(t.id==='look3'){style3=t.value;try{localStorage.setItem('hexcrawl-look',style3)}catch{}sched3()}
 });
 $('#tools').addEventListener('change',e=>{if(e.target.id==='goto')goTo(e.target.value)});
 $('#tools').addEventListener('keydown',e=>{if(e.target.id==='goto'&&e.key==='Enter')goTo(e.target.value)});
@@ -650,7 +650,7 @@ function pick3(e){
 const P3=(c,r)=>[c*1.5-(cfg.cols-1)*.75,R3*(r+.5)+(c&1?R3/2:0)-R3*(cfg.rows+.5)/2];
 function disposeTree(g){g.traverse(o=>{if(o.userData.keep)return;if(o.geometry)o.geometry.dispose();if(o.material&&o.material!==MDmat)o.material.dispose()})}
 /* ---------- Civ-style continuous terrain ---------- */
-let style3='terrain';try{const v=localStorage.getItem('hexcrawl-style3');if(v==='tiles'||v==='simple'||v==='terrain')style3=v;else if(localStorage.getItem('hexcrawl-models')==='off')style3='simple'}catch{}
+let style3='tiles';try{const v=localStorage.getItem('hexcrawl-look');if(v==='tiles'||v==='simple'||v==='terrain')style3=v;else if(localStorage.getItem('hexcrawl-models')==='off')style3='simple'}catch{}
 // small deterministic value noise
 const nHash=(x,y)=>{let h=(x*374761393+y*668265263)|0;h=(h^(h>>>13))*1274126177|0;return((h^(h>>>16))>>>0)/4294967295};
 function vnoise(x,y){const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);
@@ -760,17 +760,18 @@ function build3T(){
   if(!d){if(rnd%4===0)put('cloud_big',x,z,.28,rot(1),'#9aa3a9',null,null,null,.75);continue}
   let dc=null;if(gmView()&&showFog&&d.s==='u')dc='#7d8580';else if(!gmView()&&d.s==='v')dc='#c4ccd0';
   const up=d.up.length>0,scatter=(names,n,s0,s1,rad,tint)=>{for(let i=0;i<n;i++){const a=rr(i*3)*Math.PI*2,rd=Math.sqrt(rr(i*3+1))*rad,px=x+Math.cos(a)*rd,pz=z+Math.sin(a)*rd;if(up&&Math.hypot(px-x,pz-z)<.42)continue;put(names[(rnd+i)%names.length],px,pz,s0+(s1-s0)*rr(i*3+2),rot(i+50),tint||dc)}};
+  const PINE=['q:Pine_1','q:Pine_2','q:Pine_4'],LEAFY=['q:CommonTree_1','q:CommonTree_3'],ROCK=['q:Rock_Medium_1','q:Rock_Medium_2','q:Rock_Medium_3'];
   switch(d.t){
-   case'forest':scatter(['tree_single_A','tree_single_B','trees_A_small','tree_single_A'],up?5:8,.55,.85,.72);break;
-   case'jungle':scatter(['trees_B_small','tree_single_B','trees_A_small'],up?6:10,.6,.9,.74,dc||'#9cc79a');break;
-   case'hills':scatter(['tree_single_A','rock_single_A'],2,.6,.9,.6);break;
-   case'mount':scatter(['rock_single_E','rock_single_C'],3,1.2,1.8,.7);break;
-   case'swamp':scatter(['waterplant_A','waterlily_A','tree_single_B','waterplant_A'],5,1,1.6,.65);break;
-   case'desert':scatter(['rock_single_A','rock_single_C'],3,1.1,1.6,.65);break;
-   case'tundra':scatter(['rock_single_E','tree_single_A'],3,.7,1.2,.65,dc||'#dbe6e2');break;
-   case'waste':scatter(['tree_single_A_cut','rock_single_C'],3,.8,1.3,.65);break;
-   case'grass':if(!up)scatter(['tree_single_A'],rnd%3===0?2:0,.6,.85,.6);break;
-   case'plains':scatter(['rock_single_A'],rnd%4===0?1:0,1,1.3,.6);break;
+   case'forest':scatter([...PINE,LEAFY[0],PINE[0],LEAFY[1]],up?4:8,.075,.1,.7);scatter(['q:Bush_Common'],2,.1,.14,.72);break;
+   case'jungle':scatter(LEAFY,up?4:8,.08,.1,.72,dc||'#a9d48f');scatter(['q:Plant_1_Big','q:Fern_1','q:Plant_1_Big'],4,.07,.11,.75);break;
+   case'hills':scatter([PINE[1],'q:Bush_Common',ROCK[0]],3,.06,.09,.6);break;
+   case'mount':scatter(ROCK,3,.16,.24,.7);break;
+   case'swamp':scatter(['q:DeadTree_1'],1,.045,.06,.5);scatter(['q:Grass_Common_Tall'],4,.08,.12,.65);scatter(['waterplant_A','waterlily_A'],3,1.1,1.6,.6);break;
+   case'desert':scatter(ROCK,2,.09,.14,.65,dc||'#e2c79c');break;
+   case'tundra':scatter([PINE[2],ROCK[1],PINE[0]],3,.055,.08,.65,dc||'#dfe9e6');break;
+   case'waste':scatter(['q:DeadTree_3',ROCK[2],'q:DeadTree_1'],3,.035,.06,.65);break;
+   case'grass':scatter(['q:Grass_Common_Tall','q:Bush_Common'],up?1:3,.09,.13,.7);if(!up&&rnd%3===0)scatter([LEAFY[0]],2,.06,.08,.6);break;
+   case'plains':scatter(['q:Grass_Common_Tall','q:Bush_Common_Flowers','q:Grass_Common_Tall'],up?1:3,.08,.12,.7);if(rnd%4===0)scatter([ROCK[1]],1,.08,.11,.6);break;
   }
   const v=variant(d.o),SL=[[0,0],[.36,.2],[-.36,.2],[0,-.4]],many=d.up.length>1;
   d.up.slice(0,4).forEach((u,j)=>{const[sx,sz]=many?SL[j]:[0,0],k2=many?.68:1;(UPM[u]?.(v,rnd)||[]).forEach(([n,a,b,s])=>put(n,x+sx+a*k2,z+sz+b*k2,s*k2,(rnd%6)*S6,dc))});
@@ -840,7 +841,7 @@ function build3T(){
  const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),Y=new THREE.Vector3(0,1,0),pos=new THREE.Vector3(),scl=new THREE.Vector3(),col=new THREE.Color(),WH=new THREE.Color(1,1,1);
  const by={},top={};plan.forEach(p=>(by[p[0]]||(by[p[0]]=[])).push(p));
  for(const n in by){const list=by[n],cloud=n.startsWith('cloud');
-  for(const part of MD[n].parts){const im=new THREE.InstancedMesh(part,MDmat,list.length);im.castShadow=!cloud;im.receiveShadow=true;im.userData.keep=true;
+  for(const part of MD[n].parts){const im=new THREE.InstancedMesh(part,part.userData.mat||MDmat,list.length);if(part.userData.depth)im.customDepthMaterial=part.userData.depth;im.castShadow=!cloud;im.receiveShadow=true;im.userData.keep=true;
    list.forEach(([,x,z,s,ry,c,sx,sy,sz,yo,,ya],j)=>{const y=(ya!=null?ya:Math.max(0,hAt(x,z)))+yo-(cloud?0:.02);pos.set(x,y,z);q.setFromAxisAngle(Y,ry);scl.set(sx??s,sy??s,sz??s);m4.compose(pos,q,scl);im.setMatrixAt(j,m4);im.setColorAt(j,c?col.set(c):WH)});
    im.instanceMatrix.needsUpdate=true;if(im.instanceColor)im.instanceColor.needsUpdate=true;world.add(im)}}
  const hgt={};keys.forEach(k=>{const[x,z]=P3(...pk(k));hgt[k]=Math.max(0,hAt(x,z))});
@@ -850,7 +851,7 @@ function build3T(){
 }
 
 /* ---------- 3D models (KayKit Medieval Hexagon Pack, CC0, by Kay Lousberg) ---------- */
-const MD={},MDload={};let MDmat=null,MDloader=null,MDbusy=0,MDfail=false;
+const MD={},MDload={};let MDq=null,MDmat=null,MDloader=null,MDbusy=0,MDfail=false;
 async function modelKit(){
  if(MDloader)return;
  const{GLTFLoader}=await import('./vendor/three/examples/jsm/loaders/GLTFLoader.js');
@@ -870,8 +871,12 @@ function loadModel(name){
  if(MD[name])return Promise.resolve(MD[name]);
  if(!MDload[name])MDload[name]=(async()=>{
   await modelKit();
-  const gl=await MDloader.loadAsync(name+'.gltf');gl.scene.updateMatrixWorld(true);
-  const parts=[];gl.scene.traverse(o=>{if(o.isMesh){const g=o.geometry.clone();g.applyMatrix4(o.matrixWorld);parts.push(g)}});
+  // q: models come from the Quaternius Stylized Nature MegaKit (CC0) and keep their own textured materials
+  const qn=name.startsWith('q:'),gl=qn?await (MDq||(MDq=new MDloader.constructor().setPath('assets/quaternius/'))).loadAsync(name.slice(2)+'.gltf'):await MDloader.loadAsync(name+'.gltf');gl.scene.updateMatrixWorld(true);
+  const parts=[];gl.scene.traverse(o=>{if(o.isMesh){const g=o.geometry.clone();g.applyMatrix4(o.matrixWorld);
+   if(qn){const m=o.material.clone();m.vertexColors=false;if(/Rock/.test(m.name))m.color.setScalar(1.55);if(/Lea|Bush/.test(m.name))m.color.setScalar(1.3);if(m.map){m.map.encoding=THREE.LinearEncoding;m.map.needsUpdate=true}m.side=THREE.DoubleSide;m.roughness=.9;m.metalness=0;if(m.alphaTest>0||m.map&&m.transparent){m.transparent=false;m.alphaTest=.5}
+    g.userData.mat=m;if(m.map&&m.alphaTest)g.userData.depth=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,map:m.map,alphaTest:.5,side:THREE.DoubleSide})}
+   parts.push(g)}});
   const box=new THREE.Box3();parts.forEach(g=>{g.computeBoundingBox();box.union(g.boundingBox)});
   MD[name]={parts,box};return MD[name];
  })();
@@ -916,16 +921,19 @@ function build3M(){
   tops.push([water?'hex_water':'hex_grass',x,z,h,tc]);
   const up=d.up.length>0,sm=up?.55:1,ox=up?-.32:0,oz=up?-.3:0;
   const deco=(n,s=1,dx=0,dz=0)=>put(n,x+dx,h,z+dz,TS*s,rot,dc);
+  const rr=n=>nHash(rnd,n),scatter=(names,n,s0,s1,rad,tint)=>{for(let i=0;i<n;i++){const a=rr(i*3)*Math.PI*2,rd=Math.sqrt(rr(i*3+1))*rad,px=x+Math.cos(a)*rd,pz=z+Math.sin(a)*rd;if(up&&Math.hypot(px-x,pz-z)<.42)continue;put(names[(rnd+i)%names.length],px,h,pz,s0+(s1-s0)*rr(i*3+2),rr(i+50)*Math.PI*2,tint||dc)}};
+  const PINE=['q:Pine_1','q:Pine_2','q:Pine_4'],LEAFY=['q:CommonTree_1','q:CommonTree_3'],ROCK=['q:Rock_Medium_1','q:Rock_Medium_2','q:Rock_Medium_3'];
   switch(d.t){
-   case'forest':deco(up?'trees_A_small':pick(['trees_A_medium','trees_B_medium']),sm,ox,oz);break;
-   case'jungle':deco(up?'trees_B_small':pick(['trees_A_large','trees_B_large']),sm,ox,oz);break;
+   case'forest':scatter([...PINE,LEAFY[0],PINE[0],LEAFY[1]],up?4:8,.075,.1,.66);scatter(['q:Bush_Common'],2,.1,.14,.68);break;
+   case'jungle':scatter(LEAFY,up?4:8,.08,.1,.66,dc||'#a9d48f');scatter(['q:Plant_1_Big','q:Fern_1','q:Plant_1_Big'],4,.07,.11,.7);break;
    case'hills':deco(pick(['hills_A','hills_B','hills_C','hills_A_trees']),up?.5:.95,ox,oz);break;
    case'mount':deco(pick(['mountain_A','mountain_B','mountain_C','mountain_A_grass_trees']),up?.5:.95,ox,oz);break;
-   case'swamp':deco('waterplant_A',1.6,.3,.2);deco('waterlily_A',2,-.25,.3);deco('tree_single_B',.8,-.3,-.25);break;
-   case'desert':deco('rock_single_A',1.4,.35,.2);deco('rock_single_C',1.2,-.3,-.25);break;
-   case'tundra':deco('rock_single_E',1.3,.3,-.2);deco('tree_single_A',.8,-.3,.25);break;
-   case'waste':deco('tree_single_A_cut',.9,.25,.2);deco('rock_single_C',1.3,-.3,-.15);break;
-   case'grass':if(!up&&rnd%3===0)deco('tree_single_A',.8,jit(2)*.6,jit(6)*.6);break;
+   case'swamp':scatter(['q:DeadTree_1'],1,.045,.06,.5);scatter(['q:Grass_Common_Tall'],4,.08,.12,.62);scatter(['waterplant_A','waterlily_A'],3,1.1,1.6,.58);break;
+   case'desert':scatter(ROCK,2,.09,.14,.6,dc||'#e2c79c');break;
+   case'tundra':scatter([PINE[2],ROCK[1],PINE[0]],3,.055,.08,.6,dc||'#dfe9e6');break;
+   case'waste':scatter(['q:DeadTree_3',ROCK[2],'q:DeadTree_1'],3,.035,.06,.6);break;
+   case'grass':scatter(['q:Grass_Common_Tall','q:Bush_Common'],up?1:3,.09,.13,.66);if(!up&&rnd%3===0)scatter([LEAFY[0]],2,.06,.08,.55);break;
+   case'plains':scatter(['q:Grass_Common_Tall','q:Bush_Common_Flowers','q:Grass_Common_Tall'],up?1:3,.08,.12,.66);if(rnd%4===0)scatter([ROCK[1]],1,.08,.11,.55);break;
   }
   const v=variant(d.o),SL=[[0,0],[.36,.2],[-.36,.2],[0,-.4]],many=d.up.length>1;
   d.up.slice(0,4).forEach((u,j)=>{const[sx,sz]=many?SL[j]:[0,0],k2=many?.68:1;(UPM[u]?.(v,rnd)||[]).forEach(([n,a,b,s])=>put(n,x+sx+a*k2,h,z+sz+b*k2,s*k2,rot,dc))});
@@ -962,7 +970,7 @@ function build3M(){
  // decorations, buildings, walls, clouds
  const by={};plan.forEach(p=>(by[p[0]]||(by[p[0]]=[])).push(p));
  for(const n in by){const list=by[n],cloud=n.startsWith('cloud');
-  for(const part of MD[n].parts){const im=new THREE.InstancedMesh(part,MDmat,list.length);im.castShadow=!cloud;im.receiveShadow=true;im.userData.keep=true;
+  for(const part of MD[n].parts){const im=new THREE.InstancedMesh(part,part.userData.mat||MDmat,list.length);if(part.userData.depth)im.customDepthMaterial=part.userData.depth;im.castShadow=!cloud;im.receiveShadow=true;im.userData.keep=true;
    list.forEach(([,x,y,z,s,ry,c,sx,sy,sz],j)=>{pos.set(x,y,z);q.setFromAxisAngle(Y,ry);scl.set(sx??s,sy??s,sz??s);m4.compose(pos,q,scl);im.setMatrixAt(j,m4);im.setColorAt(j,c?col.set(c):W)});
    im.instanceMatrix.needsUpdate=true;if(im.instanceColor)im.instanceColor.needsUpdate=true;world.add(im)}}
  // borders, rivers, roads
