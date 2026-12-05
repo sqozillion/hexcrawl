@@ -275,7 +275,7 @@ function draw(){
     for(let i=0;i<6;i++){const n=nbk(c,r,i),nd=n?view(n):null;if(nd&&nd.rg===d.rg)continue;const[p,q]=edge(x,y,i,1);rgl+=`<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}"/>`}}
    if(gmView()){if(showFog&&d.s!=='e')fog+=`<polygon points="${pts}" fill="url(#h${d.s})"/>`}
    else if(d.s==='v')fog+=`<polygon points="${pts}" fill="url(#hv)"/>`;
-   for(const i of d.w){const[p,q]=edge(x,y,i,1);wal+=`<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}"/>`}
+   for(const i of d.w){const[p,q]=edge(x,y,i,1);if(d.rd.includes(i)){const L=(t,u)=>[p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t].map(r1),[a1,a2,b1,b2]=[L(0),L(.36),L(.64),L(1)];wal+=`<line x1="${a1[0]}" y1="${a1[1]}" x2="${a2[0]}" y2="${a2[1]}"/><line x1="${b1[0]}" y1="${b1[1]}" x2="${b2[0]}" y2="${b2[1]}"/>`}else wal+=`<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}"/>`}
    for(const i of d.rv){const[p,q]=edge(x,y,i,1);riv+=`<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}"/>`}
    for(const i of d.rd){const[p,q]=edge(x,y,i,1);rod+=`<line x1="${r1(x)}" y1="${r1(y)}" x2="${r1((p[0]+q[0])/2)}" y2="${r1((p[1]+q[1])/2)}"/>`}
    if(det&&d.up.length){const n=Math.min(d.up.length,4),sz=S*(n>2?.36:.42),gap=sz*1.04,x0=x-(n-1)*gap/2;d.up.slice(0,4).forEach((u,j)=>ic+=`<use href="#u-${u}" x="${r1(x0+j*gap-sz/2)}" y="${r1(y+S*.04)}" width="${r1(sz)}" height="${r1(sz)}"/>`)}
@@ -754,7 +754,7 @@ function build3T(){
   d.up.slice(0,4).forEach((u,j)=>{const[sx,sz]=many?SL[j]:[0,0],k2=many?.68:1;(UPM[u]?.(v,rnd)||[]).forEach(([n,a,b,s])=>put(n,x+sx+a*k2,z+sz+b*k2,s*k2,(rnd%6)*S6,dc))});
   for(let s=0;s<6;s++){const n=nbk(c,r,s),nd=n?view(n):null;
    if(d.w.includes(s)&&(s<3||!nd||!nd.w.includes((s+3)%6))){const a0=S6*s,a1=S6*(s+1),px=x+.985*Math.cos(a0),pz=z+.985*Math.sin(a0),qx=x+.985*Math.cos(a1),qz=z+.985*Math.sin(a1);
-    put('wall_straight',(px+qx)/2,(pz+qz)/2,1,-Math.atan2(qz-pz,qx-px)+wallFlip(d,nd,s),null,Math.hypot(qx-px,qz-pz)*.5,.5,.3)}}
+    put((d.rd||[]).includes(s)?'wall_straight_gate':'wall_straight',(px+qx)/2,(pz+qz)/2,1,-Math.atan2(qz-pz,qx-px)+wallFlip(d,nd,s),null,Math.hypot(qx-px,qz-pz)*.5,.5,.3)}}
  }
  const missing=[...need].filter(n=>!MD[n]);
  if(missing.length){
@@ -808,7 +808,7 @@ function build3T(){
    list.forEach(([,x,z,s,ry,c,sx,sy,sz,yo],j)=>{const y=Math.max(0,hAt(x,z))+yo-(cloud?0:.02);pos.set(x,y,z);q.setFromAxisAngle(Y,ry);scl.set(sx??s,sy??s,sz??s);m4.compose(pos,q,scl);im.setMatrixAt(j,m4);im.setColorAt(j,c?col.set(c):WH)});
    im.instanceMatrix.needsUpdate=true;if(im.instanceColor)im.instanceColor.needsUpdate=true;world.add(im)}}
  const hgt={};keys.forEach(k=>{const[x,z]=P3(...pk(k));hgt[k]=Math.max(0,hAt(x,z))});
- plan.forEach(([n,x,z,s,,,,sy,,yo,kk])=>{if(n.startsWith('cloud')||n==='wall_straight'||!n.startsWith('building'))return;const t=Math.max(0,hAt(x,z))+MD[n].box.max.y*(sy??s);if(!(t<top[kk]))top[kk]=t});
+ plan.forEach(([n,x,z,s,,,,sy,,yo,kk])=>{if(n.startsWith('cloud')||n.startsWith('wall_')||!n.startsWith('building'))return;const t=Math.max(0,hAt(x,z))+MD[n].box.max.y*(sy??s);if(!(t<top[kk]))top[kk]=t});
  T3.hexMesh=tm;T3.keys=null;T3.hgt=hgt;T3.top=top;T3.terrain=true;
  return true;
 }
@@ -898,7 +898,7 @@ function build3M(){
    const n=nbk(c,r,s),nd=n?view(n):null,a0=S6*s,a1=S6*(s+1),hn=nd?(HM[nd.t]??.48):.3;
    const ex=rad=>{const px=x+rad*Math.cos(a0),pz=z+rad*Math.sin(a0),qx=x+rad*Math.cos(a1),qz=z+rad*Math.sin(a1);return[(px+qx)/2,(pz+qz)/2,Math.hypot(qx-px,qz-pz),-Math.atan2(qz-pz,qx-px)]};
    if(f&&(!nd||nd.o!==d.o)){const[mx,mz,L,ry]=ex(.84);strips.push([mx,h+.03,mz,L*.92,.06,.11,ry,f.color])}
-   if(d.w.includes(s)&&(s<3||!nd||!nd.w.includes((s+3)%6))){const[mx,mz,L,ry]=ex(.985);put('wall_straight',mx,Math.max(h,hn),mz,1,ry+wallFlip(d,nd,s),null,L*.5,.5,.3)}
+   if(d.w.includes(s)&&(s<3||!nd||!nd.w.includes((s+3)%6))){const[mx,mz,L,ry]=ex(.985);put((d.rd||[]).includes(s)?'wall_straight_gate':'wall_straight',mx,Math.max(h,hn),mz,1,ry+wallFlip(d,nd,s),null,L*.5,.5,.3)}
    if(d.rv.includes(s)){const[mx,mz,L,ry]=ex(.985);strips.push([mx,Math.min(h,hn)+.03,mz,L*1.02,.06,.24,ry,'#5aaedc'])}
    if(d.rd.includes(s)){const am=S6*(s+.5),L=R3/2;strips.push([x+Math.cos(am)*L/2,h+.012,z+Math.sin(am)*L/2,L+.06,.025,.15,-am,'#c9a874'])}
   }
@@ -938,7 +938,7 @@ function build3M(){
  const pm=new THREE.InstancedMesh(pg,new THREE.MeshBasicMaterial(),keys.length);pm.visible=false;
  keys.forEach((k,i)=>{const[x,z]=P3(...pk(k));pos.set(x,0,z);q.identity();scl.set(1,hgt[k],1);m4.compose(pos,q,scl);pm.setMatrixAt(i,m4)});
  pm.instanceMatrix.needsUpdate=true;world.add(pm);
- const top={...hgt};plan.forEach(([n,,y,,s,,,,sy,,kk])=>{if(n.startsWith('cloud')||n==='wall_straight')return;const t=y+MD[n].box.max.y*(sy??s);if(t>top[kk])top[kk]=t});
+ const top={...hgt};plan.forEach(([n,,y,,s,,,,sy,,kk])=>{if(n.startsWith('cloud')||n.startsWith('wall_'))return;const t=y+MD[n].box.max.y*(sy??s);if(t>top[kk])top[kk]=t});
  T3.hexMesh=pm;T3.keys=keys;T3.hgt=hgt;T3.top=top;
  return true;
 }
