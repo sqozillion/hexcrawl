@@ -31,6 +31,13 @@ aside{background:var(--panel);overflow:auto;padding:14px 14px 28px}
 #tools{border-right:1px solid var(--line)}
 #insp{border-left:1px solid var(--line)}
 #wrap{overflow:auto;background:var(--board);position:relative}
+#pings{position:absolute;left:18px;top:18px;pointer-events:none;overflow:visible}
+#pings circle{fill:none;stroke-width:3;transform-box:fill-box;transform-origin:center;animation:pingr 1.3s ease-out infinite;opacity:0}
+#pings .pc{animation:none;opacity:1;stroke-width:0}
+#pings text{font:700 12px/1 system-ui,sans-serif;text-anchor:middle;paint-order:stroke;stroke:rgba(0,0,0,.65);stroke-width:3px}
+@keyframes pingr{0%{transform:scale(.25);opacity:1}100%{transform:scale(1.25);opacity:0}}
+.hx .pg{margin-left:auto;min-height:36px;padding:0 12px}
+.hx .pg+.x{margin-left:0}
 #map{display:block;margin:18px;touch-action:pan-x pan-y;user-select:none;-webkit-user-select:none}
 #map.paint{touch-action:none;cursor:crosshair}
 #map polygon[data-k]{stroke:rgba(0,0,0,.2);stroke-width:1}
@@ -158,6 +165,7 @@ dialog h2{font:700 28px/1.1 'Alegreya SC',serif;margin:0 0 6px}
  <aside id="tools" aria-label="Tools"></aside>
  <div id="wrap">
   <svg id="map" role="img" aria-label="Hex map"></svg>
+  <svg id="pings" aria-hidden="true"></svg>
   <div id="v3" hidden><p id="v3msg" hidden></p></div>
   <div id="empty" hidden>
    <p><strong>This map is blank.</strong> Pick a brush on the left and drag across hexes to paint, or load a sample region to see how everything fits together.</p>
@@ -248,6 +256,26 @@ function view(k){if(gmView())return H[k]||BLANK;if(isGM)return redact(H[k]);cons
 const greyV=d=>!!d&&d.s==='v'&&(!gmView()||showFog);
 const greyHex=h=>{const n=parseInt(h.slice(1),16),l=Math.round(.299*(n>>16)+.587*(n>>8&255)+.114*(n&255));const q=v=>Math.max(0,Math.min(255,v)).toString(16).padStart(2,'0');return '#'+q(l-4)+q(l)+q(l+6)};
 
+/* ---------- pings: short-lived markers everyone sees, sent over the live channel, never saved ---------- */
+const PING_MS=4500;let pings=[],lastPing=0,pingT=0;
+function sendPing(k){
+ const now=Date.now();if(!k||now-lastPing<1500)return;lastPing=now;
+ const p={k,gm:isGM&&!preview};addPing(p);
+ if(chan&&!local)chan.send({type:'broadcast',event:'ping',payload:p}).catch(()=>{});
+}
+function addPing(p){
+ if(!p||typeof p.k!=='string'||!/^\d+_\d+$/.test(p.k)||!inb(...pk(p.k)))return;
+ pings=pings.filter(q=>q.k!==p.k);pings.push({k:p.k,gm:!!p.gm,t0:performance.now()});if(pings.length>12)pings.shift();
+ drawPings();
+}
+function drawPings(){
+ const el=$('#pings');if(!el)return;const now=performance.now();pings=pings.filter(p=>now-p.t0<PING_MS);
+ const m=$('#map');el.setAttribute('width',m.getAttribute('width')||0);el.setAttribute('height',m.getAttribute('height')||0);
+ el.innerHTML=mode3?'':pings.map(p=>{const[x,y]=ctr(...pk(p.k)),c=p.gm?'#f2c14e':'#ffffff',e=((now-p.t0)/1000).toFixed(2),r=r1(S*.95);
+  return `<circle cx="${r1(x)}" cy="${r1(y)}" r="${r}" stroke="${c}" style="animation-delay:-${e}s"/><circle cx="${r1(x)}" cy="${r1(y)}" r="${r}" stroke="${c}" style="animation-delay:-${(+e+.43).toFixed(2)}s"/><circle cx="${r1(x)}" cy="${r1(y)}" r="${r}" stroke="${c}" style="animation-delay:-${(+e+.86).toFixed(2)}s"/><circle class="pc" cx="${r1(x)}" cy="${r1(y)}" r="${r1(Math.max(3,S*.12))}" fill="${c}" style="fill:${c}"/><text x="${r1(x)}" y="${r1(y-S*.3)}" fill="${c}">${p.gm?'GM':'Player'}</text>`}).join('');
+ clearTimeout(pingT);if(pings.length)pingT=setTimeout(drawPings,Math.max(50,PING_MS-(now-Math.min(...pings.map(p=>p.t0)))+20));
+}
+
 /* ---------- geometry ---------- */
 const pk=k=>k.split('_').map(Number);
 const inb=(c,r)=>c>=0&&r>=0&&c<cfg.cols&&r<cfg.rows;
@@ -301,6 +329,7 @@ function draw(){
  svg.innerHTML=`<g>${a}</g><g class="np" opacity=".3">${tint}</g><g class="np">${fog}</g><g class="np" stroke="rgba(20,24,22,.7)" stroke-width="${r1(Math.max(1.5,S*.05))}" stroke-dasharray="${r1(S*.18)} ${r1(S*.12)}">${rgl}</g><g class="np" stroke-width="${bw}" stroke-linecap="round">${bor}</g><g class="np" stroke="#2f78c4" stroke-width="${r1(Math.max(3,S*.15))}" stroke-linecap="round">${riv}</g><g class="np" stroke="#9fd0f5" stroke-width="${r1(Math.max(1,S*.04))}" stroke-linecap="round">${riv}</g><g class="np" stroke="#f3e9d2" stroke-width="${r1(Math.max(3.5,S*.15))}" stroke-linecap="round">${rod}</g><g class="np" stroke="#8a6236" stroke-width="${r1(Math.max(2,S*.09))}" stroke-linecap="round">${rod}</g><g class="np" stroke="#2b2522" stroke-width="${ww}" stroke-linecap="round">${wal}</g><g class="np" stroke="#b3aa9c" stroke-width="${r1(ww*.4)}" stroke-dasharray="${r1(S*.1)} ${r1(S*.08)}">${wal}</g><g class="np">${ic}</g><g class="np">${lab}${rl}</g><g class="np">${pt}${sl}</g>`;
  $('#empty').hidden=mode3||!(gmView()&&ready&&!emptyClosed&&!Object.keys(H).length);
  if(typeof sched3==='function')sched3();
+ drawPings();
 }
 
 /* ---------- edits, undo ---------- */
@@ -429,6 +458,7 @@ const hexAt=e=>document.elementFromPoint(e.clientX,e.clientY)?.closest?.('[data-
 function select(k){sel=k;render();renderInsp()}
 svg.addEventListener('pointerdown',e=>{
  const k=hexAt(e);if(!k)return;
+ if(e.altKey){e.preventDefault();sendPing(k);return}
  if(!gmView()||tool==='select'){select(k);return}
  if(tool==='party'){moveParty(k);select(k);return}
  if(tool==='wall'||tool==='river'){const R=svg.getBoundingClientRect(),[c,r]=pk(k),[x,y]=ctr(c,r);const ang=Math.atan2(e.clientY-R.top-y,e.clientX-R.left-x)*180/Math.PI;begin();toggleEdge(tool==='wall'?'w':'rv',k,Math.floor(((ang%360)+360)%360/60)%6);end();select(k);return}
@@ -465,7 +495,7 @@ function renderInsp(){
  }
  const[c,r]=pk(sel),id=label(c,r);
  const nm=gmView()?(H[sel]||BLANK).n:(view(sel)||{}).n;
- const head=`<div class="hx"><div class="hti">${nm?`<span class="hnm" id="hnm">${esc(nm)}</span><span class="hsub">Hex ${id}</span>`:`<span class="hid" id="hnm">${id}</span>`}</div><button class="btn x" id="xsel" aria-label="Close hex details">✕</button></div>`;
+ const head=`<div class="hx"><div class="hti">${nm?`<span class="hnm" id="hnm">${esc(nm)}</span><span class="hsub">Hex ${id}</span>`:`<span class="hid" id="hnm">${id}</span>`}</div><button class="btn pg" id="ping" title="Ping this hex for everyone (or Alt-click a hex)">Ping</button><button class="btn x" id="xsel" aria-label="Close hex details">✕</button></div>`;
  if(gmView()){
   const g=H[sel]||BLANK;
   el.innerHTML=head+`
@@ -502,6 +532,7 @@ I.addEventListener('click',e=>{
  const w=e.target.closest('line.h');if(w&&sel){begin();toggleEdge(w.closest('svg').dataset.f,sel,+w.dataset.i);end();renderInsp();return}
  const b=e.target.closest('button');if(!b||!sel)return;
  if(b.id==='i-party'){moveParty(sel);renderInsp();return}
+ if(b.id==='ping'){sendPing(sel);return}
  if(b.parentElement.id==='i-s'){begin();patch(sel,{s:b.dataset.v});end();renderInsp()}
  if(b.parentElement.id==='i-up'){const s=new Set((H[sel]||BLANK).up);s.has(b.dataset.v)?s.delete(b.dataset.v):s.add(b.dataset.v);begin();patch(sel,{up:UPS.map(u=>u[0]).filter(u=>s.has(u))});end();renderInsp()}
 });
@@ -655,6 +686,7 @@ function pick3(e){
  const v=new THREE.Vector2((e.clientX-R.left)/R.width*2-1,-(e.clientY-R.top)/R.height*2+1);
  T3.ray.setFromCamera(v,T3.cam);const hit=T3.ray.intersectObject(T3.hexMesh)[0];if(!hit)return;
  let k=null;if(T3.terrain){const[c,r]=hexAt3(hit.point.x,hit.point.z);if(inb(c,r))k=c+'_'+r}else if(hit.instanceId!=null)k=T3.keys[hit.instanceId];
+ if(k&&e.altKey){sendPing(k);return}
  if(k){if(gmView()&&tool==='party'){moveParty(k)}select(k)}
 }
 const P3=(c,r)=>[c*1.5-(cfg.cols-1)*.75,R3*(r+.5)+(c&1?R3/2:0)-R3*(cfg.rows+.5)/2];
@@ -1170,6 +1202,18 @@ function partyKit(){
   const std=new THREE.Group(),fl=mk('flag_red',0,0,3.4,-.5),pole=new THREE.Mesh(new THREE.BoxGeometry(1,1,1).translate(0,.5,0),new THREE.MeshStandardMaterial({color:0x7b4a2c,roughness:.9}));pole.castShadow=true;pole.scale.set(.12,1,.12);pole.rotation.y=-.5;std.add(fl,pole);std.position.set(.42,0,.45);std.userData={fl,pole};
   T3.party.add(camp,std);T3.party.userData.pin.visible=false;T3.camp=camp;T3.std=std;
  }).catch(()=>{})}
+// 3D pings: a column of light with rings rippling out over the hex
+function pings3(t){
+ if(!T3.pingG){T3.pingG=new THREE.Group();T3.scene.add(T3.pingG);T3.pingGeo={ring:new THREE.TorusGeometry(.8,.045,6,6).rotateX(Math.PI/2).rotateY(Math.PI/6),beam:new THREE.CylinderGeometry(.07,.07,1,8,1,true).translate(0,.5,0)}}
+ const now=performance.now(),G=T3.pingG,live=new Set(pings.filter(p=>now-p.t0<PING_MS).map(p=>p.k));
+ for(const m of [...G.children])if(!live.has(m.userData.k)){G.remove(m);m.traverse(o=>o.material&&o.material.dispose())}
+ for(const p of pings){const age=(now-p.t0)/1000;if(age*1000>=PING_MS)continue;let g=G.children.find(m=>m.userData.k===p.k&&m.userData.t0===p.t0);
+  if(!g){const c=p.gm?0xf2c14e:0xffffff,mk=geo=>new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:c,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false}));
+   g=new THREE.Group();g.userData={k:p.k,t0:p.t0};for(let i=0;i<3;i++)g.add(mk(T3.pingGeo.ring));g.add(mk(T3.pingGeo.beam));
+   G.children.filter(m=>m.userData.k===p.k).forEach(m=>G.remove(m));G.add(g)}
+  const[x,z]=P3(...pk(p.k)),y=(T3.hgt[p.k]??.5)+.04,fade=Math.min(1,(PING_MS/1000-age)/.8);g.position.set(x,y,z);
+  g.children.forEach((m,i)=>{if(i<3){const f=((age/1.3)+i/3)%1;m.scale.setScalar(.35+f*.95);m.material.opacity=(1-f)*fade}else{m.scale.set(1,2.6,1);m.material.opacity=(.35+.15*Math.sin(age*8))*fade}})}
+}
 function loop3(){
  if(!mode3||!T3){raf3=0;return}
  const{cam,o,party:pt,ring,renderer,scene}=T3,t=performance.now()/1000;
@@ -1179,6 +1223,7 @@ function loop3(){
   if(T3.camp){const g=T3.hgt[party.k]??.5,tp=(T3.top&&T3.top[party.k])||g,open=tp-g<.12;T3.camp.visible=open;T3.std.visible=!open;pt.rotation.y=0;
    pt.position.set(x,g-.01,z);if(!open){const u=T3.std.userData,h=Math.min(tp-g+.15,1.05);u.pole.scale.y=h;u.fl.position.y=h-.05;u.fl.rotation.y=-.5+(still?0:Math.sin(t*.9)*.25)}}
   else{pt.position.set(x,((T3.top&&T3.top[party.k])||T3.hgt[party.k]||.5)+.15+(still?0:Math.sin(t*2)*.06),z);pt.rotation.y=still?0:t*.6}}else pt.visible=false;
+ pings3(t);
  if(T3.uni){T3.uni.uTime.value=t;if(T3.uni.uSel){const sp=sel&&inb(...pk(sel))?pk(sel):[-9,-9];T3.uni.uSel.value.set(sp[0],sp[1])}}
  if(!T3.terrain&&!T3.selShader&&sel&&inb(...pk(sel))){const[c,r]=pk(sel),[x,z]=P3(c,r);ring.visible=true;ring.position.set(x,(T3.hgt[sel]||.5)+.03,z)}else ring.visible=false;
  if(T3.post){renderer.setRenderTarget(T3.post.rt);renderer.render(scene,cam);renderer.setRenderTarget(null);renderer.render(T3.post.ps,T3.post.pc)}else renderer.render(scene,cam);raf3=requestAnimationFrame(loop3);
@@ -1199,7 +1244,7 @@ const TBL={gm:['hexes_gm','k'],pub:['hexes_pub','k'],map:['meta','id']};
 const errOf=e=>{const c=String(e?.code||'');return{code:c==='42501'||/row-level security|permission/i.test(e?.message||'')?'invalid_argument':/fetch|network|timeout/i.test(e?.message||'')||!c?'unavailable':'error',message:e?.message||''}};
 const snapDoc=(id,data)=>({id,exists:!!data,data:()=>data||undefined,metadata:{fromCache:false,hasPendingWrites:false}});
 let chan=null;const live=[];
-function onLive(table,cb){live.push([table,cb]);if(!chan){chan=sb.channel('hexcrawl');setTimeout(()=>{for(const t of new Set(live.map(l=>l[0])))chan.on('postgres_changes',{event:'*',schema:'public',table:t},p=>live.filter(l=>l[0]===t).forEach(l=>l[1](p)));chan.subscribe()},0)}}
+function onLive(table,cb){live.push([table,cb]);if(!chan){chan=sb.channel('hexcrawl');setTimeout(()=>{for(const t of new Set(live.map(l=>l[0])))chan.on('postgres_changes',{event:'*',schema:'public',table:t},p=>live.filter(l=>l[0]===t).forEach(l=>l[1](p)));chan.on('broadcast',{event:'ping'},m=>addPing(m.payload));chan.subscribe()},0)}}
 function makeDb(){return{
  doc(path){const[c,id]=path.split('/'),[t,key]=TBL[c];return{
   async set(data){const{error}=await sb.from(t).upsert({[key]:id,data,updated_at:new Date().toISOString()});if(error)throw errOf(error)},
