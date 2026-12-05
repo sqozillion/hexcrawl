@@ -724,19 +724,24 @@ const TERR_FS_BODY=`
  for(int i=0;i<6;i++){float a=1.0471976*(float(i)+.5);float d=dot(L,vec2(cos(a),sin(a)));if(d>best){best=d;ei=i;}}
  float de=R3*.5-best;
  vec4 hc=texelFetch(uCol,H,0);vec3 col=hc.rgb;float hb=hc.a*1.5-.5;
- float n1=tf(P*2.6),n2=tf(P*.7+9.);
- col*=.86+.28*n1;col=mix(col,col*vec3(1.08,1.02,.86),smoothstep(.45,.75,n2)*.5);
  float slope=1.-clamp(vWN.y,0.,1.);
- col=mix(col,vec3(.47,.44,.4)*(.85+.3*n1),smoothstep(.3,.55,slope)*(.85+.15*vAux.w));
- float cliff=smoothstep(.025,.06,abs(vW.y-hb))*smoothstep(.16,.08,de);col=mix(col,vec3(.42,.39,.35)*(.8+.4*tf(P*vec2(9.,2.5))),cliff*.9);
- float sn=smoothstep(.38,.62,vAux.x+(n1-.5)*.45);col=mix(col,vec3(.93,.95,.97),sn);
- float rv=vAux.y;col=mix(col,col*.62,smoothstep(.15,.45,rv));{float fl=tn(P*7.+vec2(uTime*.6,uTime*.35))*.6+tn(P*15.-vec2(uTime*.9,0.))*.4;col=mix(col,vec3(.2,.47,.6)+.07*n1+vec3(.5,.55,.55)*pow(fl,5.)*.9,smoothstep(.5,.75,rv));}
- float rd=vAux.z+(n1-.5)*.18;col=mix(col,vec3(.58,.47,.32)*(.9+.2*n1),smoothstep(.55,.8,rd));
+ col=mix(col,vec3(.47,.44,.4),smoothstep(.3,.55,slope)*(.85+.15*vAux.w));
+ float cliff=smoothstep(.025,.06,abs(vW.y-hb))*smoothstep(.16,.08,de);col=mix(col,vec3(.42,.39,.35),cliff*.9);
+ col=mix(col,vec3(.93,.95,.97),smoothstep(.45,.55,vAux.x));
+ // rivers along edges and roads to edge midpoints, drawn per pixel from per-hex bit flags
+ vec4 stx=texelFetch(uState,H,0);int rvb=int(stx.g*255.+.5),rdb=int(stx.b*255.+.5);float rvd=9.,rdd=9.;
+ for(int i=0;i<6;i++){float a0=1.0471976*float(i),a1=a0+1.0471976,am=a0+.5235988;
+  if(((rvb>>i)&1)==1){vec2 A=vec2(cos(a0),sin(a0)),B=vec2(cos(a1),sin(a1)),V=B-A;float t=clamp(dot(L-A,V)/dot(V,V),0.,1.);rvd=min(rvd,length(L-A-V*t));}
+  if(((rdb>>i)&1)==1){vec2 B=vec2(cos(am),sin(am))*R3*.5;float t=clamp(dot(L,B)/dot(B,B),0.,1.);rdd=min(rdd,length(L-B*t));}}
+ if(rdb>0)rdd=min(rdd,length(L)-.04);
+ col=mix(col,vec3(.56,.46,.32),smoothstep(.075,.06,rdd));col=mix(col,col*.8,smoothstep(.09,.075,rdd)*smoothstep(.06,.075,rdd));
+ {float fl=tn(P*7.+vec2(uTime*.6,uTime*.35))*.6+tn(P*15.-vec2(uTime*.9,0.))*.4;
+  col=mix(col,col*.6,smoothstep(.2,.15,rvd));col=mix(col,vec3(.2,.47,.6)+vec3(.5,.55,.55)*pow(fl,5.)*.9,smoothstep(.15,.13,rvd));}
  vec4 own=texelFetch(uOwn,H,0);ivec2 N=nbOf(H,ei);vec4 nown=inMap(N)?texelFetch(uOwn,N,0):vec4(0);
  if(own.a>.5){col=mix(col,own.rgb,.1);
   if(distance(own,nown)>.01){float b=smoothstep(.13,.07,de);col=mix(col,own.rgb*1.05,b*.85);col=mix(col,own.rgb,smoothstep(.2,.13,de)*.25);}}
  col*=1.+.09*smoothstep(.1,.045,de)*smoothstep(.012,.035,de);col*=1.-(.18+uGrid*.14)*smoothstep(.03,.0,de);
- float st=texelFetch(uState,H,0).r;
+ float st=stx.r;
  if(uGM<.5){
   if(st<.25){float cl=tf(P*1.3+vec2(uTime*.04,uTime*.02));col=mix(vec3(.17,.2,.2),vec3(.42,.47,.5),smoothstep(.35,.8,cl));}
   else if(st<.75){col=mix(col,vec3(.55,.6,.64)*dot(col,vec3(.33))*1.6,.28);}
@@ -788,6 +793,9 @@ function build3T(){
  const W=cols*1.5+.6,D=R3*(rows+.5)+.2,seg=Math.max(5,Math.min(14,Math.sqrt(420000/(W*D)))),nx=Math.ceil(W*seg),nz=Math.ceil(D*seg);
  const geo=new THREE.PlaneGeometry(W,D,nx,nz);geo.rotateX(-Math.PI/2);
  const P=geo.attributes.position,cnt=P.count,colA=new Float32Array(cnt*3),aux=new Float32Array(cnt*4),hgrid=new Float32Array(cnt);
+ const cell=Math.max(W/nx,D/nz),snap=(i)=>{let x=P.getX(i),z=P.getZ(i);const[c,r]=hexAt3(x,z);if(!inb(c,r))return;const[cx,cz]=P3(c,r),lx=x-cx,lz=z-cz;let best=-9,bi=0;for(let k=0;k<6;k++){const a=S6*(k+.5),d=lx*Math.cos(a)+lz*Math.sin(a);if(d>best){best=d;bi=k}}const de=R3/2-best;if(de<cell*.55){const a=S6*(bi+.5);P.setX(i,x+Math.cos(a)*de);P.setZ(i,z+Math.sin(a)*de)}};
+ // pull vertices near a hex edge onto the edge, so cliffs follow the hex outline instead of the square grid
+ for(let i=0;i<cnt;i++)snap(i);
  for(let i=0;i<cnt;i++){const x=P.getX(i),z=P.getZ(i),s=field(x,z)||{h:FOGT.h,r:.18,g:.21,b:.2,sn:0,rv:0,rd:0,mtn:0};
   P.setY(i,s.h);hgrid[i]=s.h;colA[i*3]=s.r;colA[i*3+1]=s.g;colA[i*3+2]=s.b;aux[i*4]=s.sn;aux[i*4+1]=s.rv;aux[i*4+2]=s.rd;aux[i*4+3]=s.mtn}
  geo.setAttribute('color',new THREE.BufferAttribute(colA,3));geo.setAttribute('aux',new THREE.BufferAttribute(aux,4));geo.computeVertexNormals();
@@ -797,7 +805,7 @@ function build3T(){
  const own=new Uint8Array(cols*rows*4),st=new Uint8Array(cols*rows*4),tc=new Uint8Array(cols*rows*4),cc=new THREE.Color();
  for(let c=0;c<cols;c++)for(let r=0;r<rows;r++){const d=view(c+'_'+r),i=(r*cols+c)*4,f=d&&fac(d.o);
   if(f){cc.set(f.color);own[i]=cc.r*255;own[i+1]=cc.g*255;own[i+2]=cc.b*255;own[i+3]=255}
-  st[i]=!d?0:d.s==='e'?255:d.s==='v'?128:0;cc.set(d?(TT[d.t]||TT.none).c:FOGT.c);tc[i]=cc.r*255;tc[i+1]=cc.g*255;tc[i+2]=cc.b*255;tc[i+3]=Math.max(0,Math.min(255,(field.base(c,r)+.5)*170))}
+  st[i]=!d?0:d.s==='e'?255:d.s==='v'?128:0;if(d){st[i+1]=d.rv.reduce((m,b)=>m|1<<b,0);st[i+2]=d.rd.reduce((m,b)=>m|1<<b,0)}cc.set(d?(TT[d.t]||TT.none).c:FOGT.c);tc[i]=cc.r*255;tc[i+1]=cc.g*255;tc[i+2]=cc.b*255;tc[i+3]=Math.max(0,Math.min(255,(field.base(c,r)+.5)*170))}
  const mkTex=a=>{const t=new THREE.DataTexture(a,cols,rows,THREE.RGBAFormat);t.needsUpdate=true;return t};
  const sel3=sel&&inb(...pk(sel))?pk(sel):[-9,-9];
  const uni=T3.uni||(T3.uni={uTime:{value:0}});uni.uOwn?.value.dispose();uni.uState?.value.dispose();uni.uCol?.value.dispose();
