@@ -126,6 +126,7 @@ dialog h2{font:700 28px/1.1 'Alegreya SC',serif;margin:0 0 6px}
  <symbol id="g-sea" viewBox="-10 -10 20 20"><path stroke="rgba(255,255,255,.45)" d="M-8-1q2-2 4 0t4 0 4 0 4 0M-6 4q2-2 4 0t4 0 4 0"/></symbol>
  <symbol id="g-waste" viewBox="-10 -10 20 20"><path d="M-6-4l5 5-2 4M2-5l2 5 4 2M-8 5l3-1"/></symbol>
  <symbol id="u-city" viewBox="-10 -10 20 20"><circle r="9.2" fill="#fbfaf5" stroke="#26302b" stroke-width="1.3"/><path fill="#26302b" d="M-6 6V-4h2.4v2h2.4v-2h2.4v2h2.4v-2H6V6H1.6V2.2h-3.2V6z"/></symbol>
+ <symbol id="u-district" viewBox="-10 -10 20 20"><circle r="9.2" fill="#fbfaf5" stroke="#26302b" stroke-width="1.3"/><path fill="#26302b" d="M-7 6V-1l2.5-3L-2-1v7zM-1.5 6V-3L1-6l2.5 3v9zM4 6V1l1.7-2L7.4 1v5z"/></symbol>
  <symbol id="u-village" viewBox="-10 -10 20 20"><circle r="9.2" fill="#fbfaf5" stroke="#26302b" stroke-width="1.3"/><path fill="#7a4b2a" d="M-6 6V0l3.5-4L1 0v6zM2 6V2l2.2-2.5L6.4 2v4z"/></symbol>
  <symbol id="u-farm" viewBox="-10 -10 20 20"><circle r="9.2" fill="#fbfaf5" stroke="#26302b" stroke-width="1.3"/><path fill="none" stroke="#a0761a" stroke-width="1.7" stroke-linecap="round" d="M0 7V-6M0-3.5l-3-2.5M0-3.5l3-2.5M0 0l-3-2.5M0 0l3-2.5M0 3.5l-3-2.5M0 3.5l3-2.5"/></symbol>
  <symbol id="u-mine" viewBox="-10 -10 20 20"><circle r="9.2" fill="#fbfaf5" stroke="#26302b" stroke-width="1.3"/><g fill="none" stroke="#26302b" stroke-linecap="round"><path stroke-width="1.8" stroke="#8a5a2b" d="M-5.5 6L2-1.5"/><path stroke-width="2.2" d="M-2-5.5Q4.5-4 6 2.5"/></g></symbol>
@@ -202,7 +203,7 @@ dialog h2{font:700 28px/1.1 'Alegreya SC',serif;margin:0 0 6px}
 const R3=Math.sqrt(3),PAD=8;
 const TERR=[['none','Unset','#c9c5ba'],['plains','Plains','#d3d99a'],['grass','Grassland','#a5c973'],['forest','Forest','#5d9452'],['jungle','Jungle','#357a46'],['hills','Hills','#c2ac6b'],['mount','Mountains','#958b81'],['desert','Desert','#ead492'],['tundra','Tundra','#dfe7e9'],['swamp','Swamp','#788a5a'],['coast','Coast / lake','#86b3d1'],['sea','Sea','#3f73a3'],['waste','Wasteland','#a08672']];
 const TC={};TERR.forEach(t=>TC[t[0]]={name:t[1],col:t[2]});
-const UPS=[['city','City'],['village','Village'],['farm','Farm'],['mine','Mine'],['quarry','Quarry'],['lumber','Lumberyard'],['tower','Tower'],['ruins','Ruins'],['shrine','Shrine'],['poi','Point of interest']];
+const UPS=[['city','City center'],['district','City district'],['village','Village'],['farm','Farm'],['mine','Mine'],['quarry','Quarry'],['lumber','Lumberyard'],['tower','Tower'],['ruins','Ruins'],['shrine','Shrine'],['poi','Point of interest']];
 const UN=Object.fromEntries(UPS);
 const STATES=[['e','Explored'],['v','Visible'],['u','Unexplored']];const SN=Object.fromEntries(STATES);
 const SIDES=['SE','S','SW','NW','N','NE'];
@@ -353,7 +354,7 @@ function renderTools(){
   h+=`<div id="brush">${brushHTML()}</div>`;
   h+=`<div class="row" style="margin-top:12px"><button class="btn" id="undo">Undo</button></div>`;
  }
- h+=`<h3>View</h3><div class="seg" style="margin-bottom:8px"><button class="btn${mode3?'':' on'}" id="m2d" aria-pressed="${!mode3}">2D map</button><button class="btn${mode3?' on':''}" id="m3d" aria-pressed="${mode3}">3D view</button></div>${mode3?'<p class="hint" style="margin:0 0 8px">Drag to rotate. Right-drag or Shift-drag to pan. Scroll or pinch to zoom. Click a hex for details. Paint in the 2D map.</p><label class="ck"><input type="checkbox" id="mdl"'+(useModels?' checked':'')+'>Detailed models</label>':''}<label class="f" for="zoom" style="margin-top:0">Zoom</label><input type="range" id="zoom" min="14" max="64" value="${S}">
+ h+=`<h3>View</h3><div class="seg" style="margin-bottom:8px"><button class="btn${mode3?'':' on'}" id="m2d" aria-pressed="${!mode3}">2D map</button><button class="btn${mode3?' on':''}" id="m3d" aria-pressed="${mode3}">3D view</button></div>${mode3?'<p class="hint" style="margin:0 0 8px">Drag to rotate. Right-drag or Shift-drag to pan. Scroll or pinch to zoom. Click a hex for details. Paint in the 2D map.</p><label class="f" for="look3" style="margin-top:0">Look</label><select id="look3" style="margin-bottom:6px"><option value="terrain"'+(style3==='terrain'?' selected':'')+'>Painted terrain</option><option value="tiles"'+(style3==='tiles'?' selected':'')+'>Hex tiles</option><option value="simple"'+(style3==='simple'?' selected':'')+'>Simple shapes (fastest)</option></select>':''}<label class="f" for="zoom" style="margin-top:0">Zoom</label><input type="range" id="zoom" min="14" max="64" value="${S}">
  <label class="ck"><input type="checkbox" id="ids"${showIds?' checked':''}>Hex IDs</label>`;
  if(gmView())h+=`<label class="ck"><input type="checkbox" id="fogt"${showFog?' checked':''}>Shade unexplored hexes</label>`;
  h+=`<h3>Find a hex</h3><input type="search" id="goto" placeholder="Type an ID, e.g. C4" autocomplete="off"><p class="hint" id="gomsg"></p>`;
@@ -402,7 +403,7 @@ $('#tools').addEventListener('input',e=>{
  if(t.id==='ids'){showIds=t.checked;render();remember()}
  if(t.id==='fogt'){showFog=t.checked;render()}
  if(t.id==='autorev')autoReveal=t.checked;
- if(t.id==='mdl'){useModels=t.checked;try{localStorage.setItem('hexcrawl-models',useModels?'on':'off')}catch{}sched3()}
+ if(t.id==='look3'){style3=t.value;try{localStorage.setItem('hexcrawl-style3',style3)}catch{}sched3()}
 });
 $('#tools').addEventListener('change',e=>{if(e.target.id==='goto')goTo(e.target.value)});
 $('#tools').addEventListener('keydown',e=>{if(e.target.id==='goto'&&e.key==='Enter')goTo(e.target.value)});
@@ -577,7 +578,7 @@ $('#e-sample').addEventListener('click',()=>{
  }
  const k=cx+'_'+cy;patch(k,{t:'plains',up:['city'],s:'e',n:'Brannock',o:F[0]?.id||'',pn:'A walled market town. The reeve pays 5 gp a head for wolf pelts.',gn:'The reeve secretly pays tribute to the bandits in the hills to the east.'});
  for(let i=0;i<6;i++)toggleWall(k,i);
- const S1=nbk(cx,cy,1),N1=nbk(cx,cy,4);if(S1)patch(S1,{t:'plains',up:['farm']});if(N1)patch(N1,{t:'hills',up:['mine']});
+ const S1=nbk(cx,cy,1),N1=nbk(cx,cy,4);if(S1)patch(S1,{t:'plains',up:['farm']});for(const sd of[2,3]){const D=nbk(cx,cy,sd);if(D)patch(D,{t:'plains',up:['district'],o:F[0]?.id||''})}if(N1)patch(N1,{t:'hills',up:['mine']});
  const far=nbk(cx+2,cy-1,5);if(far)patch(far,{up:['ruins'],n:'Old Watch'});
  let rc=cx+3;for(let r=0;r<rows;r++){const kk=rc+'_'+r;if(inb(rc,r)){toggleEdge('rv',kk,2,true);toggleEdge('rv',kk,3,true)}}
  let p=k;for(let j=0;j<5;j++){const[c,r]=pk(p),n=nbk(c,r,j%2?0:5);if(!n)break;toggleEdge('rd',p,j%2?0:5,true);p=n}
@@ -635,13 +636,184 @@ function init3(){
 function pick3(e){
  if(!T3.hexMesh)return;const R=T3.renderer.domElement.getBoundingClientRect();
  const v=new THREE.Vector2((e.clientX-R.left)/R.width*2-1,-(e.clientY-R.top)/R.height*2+1);
- T3.ray.setFromCamera(v,T3.cam);const hit=T3.ray.intersectObject(T3.hexMesh)[0];
- if(hit&&hit.instanceId!=null){const k=T3.keys[hit.instanceId];if(gmView()&&tool==='party'){moveParty(k)}select(k)}
+ T3.ray.setFromCamera(v,T3.cam);const hit=T3.ray.intersectObject(T3.hexMesh)[0];if(!hit)return;
+ let k=null;if(T3.terrain){const[c,r]=hexAt3(hit.point.x,hit.point.z);if(inb(c,r))k=c+'_'+r}else if(hit.instanceId!=null)k=T3.keys[hit.instanceId];
+ if(k){if(gmView()&&tool==='party'){moveParty(k)}select(k)}
 }
 const P3=(c,r)=>[c*1.5-(cfg.cols-1)*.75,R3*(r+.5)+(c&1?R3/2:0)-R3*(cfg.rows+.5)/2];
 function disposeTree(g){g.traverse(o=>{if(o.userData.keep)return;if(o.geometry)o.geometry.dispose();if(o.material&&o.material!==MDmat)o.material.dispose()})}
+/* ---------- Civ-style continuous terrain ---------- */
+let style3='terrain';try{const v=localStorage.getItem('hexcrawl-style3');if(v==='tiles'||v==='simple'||v==='terrain')style3=v;else if(localStorage.getItem('hexcrawl-models')==='off')style3='simple'}catch{}
+// small deterministic value noise
+const nHash=(x,y)=>{let h=(x*374761393+y*668265263)|0;h=(h^(h>>>13))*1274126177|0;return((h^(h>>>16))>>>0)/4294967295};
+function vnoise(x,y){const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);
+ const a=nHash(xi,yi),b=nHash(xi+1,yi),c=nHash(xi,yi+1),d=nHash(xi+1,yi+1);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v}
+const fbm=(x,y,o=4)=>{let s=0,a=.5,f=1;for(let i=0;i<o;i++){s+=a*vnoise(x*f,y*f);f*=2.03;a*=.5}return s};
+const ridge=(x,y)=>{let s=0,a=.5,f=1;for(let i=0;i<4;i++){s+=a*(1-Math.abs(vnoise(x*f,y*f)*2-1));f*=2.1;a*=.5}return s};
+// terrain look: base height, ground colour, hill / mountain / snow amounts
+const TT={
+ none:{h:.1,c:'#7d8766'},plains:{h:.1,c:'#b3ad55'},grass:{h:.1,c:'#6c9a3c'},forest:{h:.13,c:'#4c7432'},jungle:{h:.13,c:'#3a6a2b'},
+ hills:{h:.3,c:'#86934a',hill:1},mount:{h:.55,c:'#857c72',mtn:1},desert:{h:.1,c:'#d6bb76'},tundra:{h:.12,c:'#9aa58c',snow:.75},
+ swamp:{h:.02,c:'#56693a'},coast:{h:-.12,c:'#d3c08a'},sea:{h:-.4,c:'#3d6670'},waste:{h:.1,c:'#87715b'},
+};
+const FOGT={h:.06,c:'#2e3533'};
+function hexAt3(x,z){ // world xz -> [col,row] (flat-top, odd columns shifted down), same maths as the shader
+ const ox=(cfg.cols-1)*.75,oz=R3*(cfg.rows+.5)/2,qx=x+ox,qz=z+oz-R3*.5;
+ const qf=qx*2/3,rf=-qx/3+qz*R3/3,sf=-qf-rf;let rq=Math.round(qf),rr=Math.round(rf),rs=Math.round(sf);
+ const dq=Math.abs(rq-qf),dr=Math.abs(rr-rf),ds=Math.abs(rs-sf);if(dq>dr&&dq>ds)rq=-rr-rs;else if(dr>ds)rr=-rq-rs;
+ return[rq,rr+(rq-(rq&1))/2];
+}
+function segDist(px,pz,ax,az,bx,bz){const vx=bx-ax,vz=bz-az,t=Math.max(0,Math.min(1,((px-ax)*vx+(pz-az)*vz)/(vx*vx+vz*vz)));return Math.hypot(px-ax-vx*t,pz-az-vz*t)}
+function terrainField(){
+ const{cols,rows}=cfg,S6=Math.PI/3,cache={};
+ const info=(c,r)=>{if(!inb(c,r))return null;const k=c+'_'+r;if(k in cache)return cache[k];const d=view(k),[x,z]=P3(c,r);const tt=d?(TT[d.t]||TT.none):FOGT,cl=new THREE.Color(tt.c);return cache[k]={d,x,z,t:tt,cr:cl.r,cg:cl.g,cb:cl.b}};
+ const near=(x,z)=>{const[c,r]=hexAt3(x,z),out=[];const a=info(c,r);if(a)out.push(a);if(inb(c,r))for(let i=0;i<6;i++){const k=nbk(c,r,i);if(k){const[nc,nr]=pk(k);out.push(info(nc,nr))}}return out};
+ return function sample(x,z){
+  const L=near(x,z);if(!L.length)return null;
+  let wsum=0,h=0,cr=0,cg=0,cb=0,hill=0,mtn=0,snow=0,fog=0,peak=0;
+  for(const e of L){const d2=(x-e.x)**2+(z-e.z)**2,w=Math.exp(-d2/(2*.42*.42))+1e-6;wsum+=w;h+=e.t.h*w;cr+=e.cr*w;cg+=e.cg*w;cb+=e.cb*w;
+   hill+=(e.t.hill||0)*w;const m=(e.t.mtn||0)*w;mtn+=m;peak+=m*Math.max(0,1-Math.sqrt(d2)/.95);snow+=(e.t.snow||0)*w;fog+=(e.d?0:1)*w}
+  h/=wsum;hill/=wsum;mtn/=wsum;peak/=wsum;snow/=wsum;fog/=wsum;
+  h+=(fbm(x*1.7,z*1.7)-.5)*.06*(1-fog);
+  h+=hill*(fbm(x*1.3+7,z*1.3+3)*.35);
+  h+=mtn*(ridge(x*1.6+11,z*1.6+5)*.55)+peak*.9;
+  const sn=Math.min(1,snow+mtn*Math.max(0,(h-.85)*1.6));
+  // rivers along edges, roads from centre to edge midpoint
+  let rv=0,rd=0;
+  for(const e of L){if(!e.d)continue;
+   for(const s of e.d.rv){const a0=S6*s,a1=S6*(s+1),d=segDist(x,z,e.x+Math.cos(a0),e.z+Math.sin(a0),e.x+Math.cos(a1),e.z+Math.sin(a1));rv=Math.max(rv,1-Math.min(1,d/.2))}
+   for(const s of e.d.rd){const am=S6*(s+.5),d=segDist(x,z,e.x,e.z,e.x+Math.cos(am)*R3/2,e.z+Math.sin(am)*R3/2);rd=Math.max(rd,1-Math.min(1,d/.13))}}
+  h-=.14*rv*rv;
+  return{h,r:cr/wsum,g:cg/wsum,b:cb/wsum,sn,rv,rd,mtn,fog};
+ };
+}
+const TERR_VS_HEAD=`attribute vec4 aux;varying vec4 vAux;varying vec3 vW;varying vec3 vWN;`;
+const TERR_FS_HEAD=`varying vec4 vAux;varying vec3 vW;varying vec3 vWN;
+uniform sampler2D uOwn;uniform sampler2D uState;uniform vec2 uDim;uniform vec2 uOff;uniform vec2 uSel;uniform float uTime;uniform float uGM;uniform float uFog;uniform float uGrid;
+float th(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float tn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(th(i),th(i+vec2(1,0)),f.x),mix(th(i+vec2(0,1)),th(i+vec2(1,1)),f.x),f.y);}
+float tf(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*tn(p);p*=2.03;a*=.5;}return s;}
+const float R3=1.7320508;
+ivec2 hexOf(vec2 p){vec2 q=p+uOff;q.y-=R3*.5;float qf=q.x*2./3.,rf=-q.x/3.+q.y*R3/3.,sf=-qf-rf;
+ float rq=floor(qf+.5),rr=floor(rf+.5),rs=floor(sf+.5);float dq=abs(rq-qf),dr=abs(rr-rf),ds=abs(rs-sf);
+ if(dq>dr&&dq>ds)rq=-rr-rs;else if(dr>ds)rr=-rq-rs;int c=int(rq);return ivec2(c,int(rr)+(c-(c&1))/2);}
+vec2 hexCtr(ivec2 h){return vec2(1.5*float(h.x),R3*(float(h.y)+.5*float(h.x&1))+R3*.5)-uOff;}
+bool inMap(ivec2 h){return h.x>=0&&h.y>=0&&float(h.x)<uDim.x&&float(h.y)<uDim.y;}
+ivec2 nbOf(ivec2 h,int i){bool o=(h.x&1)==1;ivec2 d;
+ if(i==0)d=o?ivec2(1,1):ivec2(1,0);else if(i==1)d=ivec2(0,1);else if(i==2)d=o?ivec2(-1,1):ivec2(-1,0);
+ else if(i==3)d=o?ivec2(-1,0):ivec2(-1,-1);else if(i==4)d=ivec2(0,-1);else d=o?ivec2(1,0):ivec2(1,-1);return h+d;}`;
+const TERR_FS_BODY=`
+ vec2 P=vW.xz;ivec2 H=hexOf(P);if(!inMap(H))discard;
+ vec2 L=P-hexCtr(H);float best=-9.;int ei=0;
+ for(int i=0;i<6;i++){float a=1.0471976*(float(i)+.5);float d=dot(L,vec2(cos(a),sin(a)));if(d>best){best=d;ei=i;}}
+ float de=R3*.5-best;
+ vec3 col=diffuseColor.rgb;
+ float n1=tf(P*2.6),n2=tf(P*.7+9.);
+ col*=.86+.28*n1;col=mix(col,col*vec3(1.08,1.02,.86),smoothstep(.45,.75,n2)*.5);
+ float slope=1.-clamp(vWN.y,0.,1.);
+ col=mix(col,vec3(.47,.44,.4)*(.85+.3*n1),smoothstep(.32,.62,slope)*(.35+.65*vAux.w));
+ float sn=smoothstep(.38,.62,vAux.x+(n1-.5)*.45);col=mix(col,vec3(.93,.95,.97),sn);
+ float rv=vAux.y;col=mix(col,col*.62,smoothstep(.15,.45,rv));col=mix(col,vec3(.22,.48,.62)+.06*n1,smoothstep(.5,.75,rv));
+ float rd=vAux.z+(n1-.5)*.18;col=mix(col,vec3(.58,.47,.32)*(.9+.2*n1),smoothstep(.55,.8,rd));
+ vec4 own=texelFetch(uOwn,H,0);ivec2 N=nbOf(H,ei);vec4 nown=inMap(N)?texelFetch(uOwn,N,0):vec4(0);
+ if(own.a>.5){col=mix(col,own.rgb,.1);
+  if(distance(own,nown)>.01){float b=smoothstep(.13,.07,de);col=mix(col,own.rgb*1.05,b*.85);col=mix(col,own.rgb,smoothstep(.2,.13,de)*.25);}}
+ col*=1.-uGrid*.16*smoothstep(.025,.0,de);
+ float st=texelFetch(uState,H,0).r;
+ if(uGM<.5){
+  if(st<.25){float cl=tf(P*1.3+vec2(uTime*.04,uTime*.02));col=mix(vec3(.17,.2,.2),vec3(.42,.47,.5),smoothstep(.35,.8,cl));}
+  else if(st<.75){col=mix(col,vec3(.55,.6,.64)*dot(col,vec3(.33))*1.6,.28);}
+ }else if(uFog>.5){if(st<.25)col*=.5;else if(st<.75)col*=.8;}
+ if(H==ivec2(uSel)){float b=smoothstep(.09,.04,de)*(.75+.25*sin(uTime*4.));col=mix(col,vec3(.85,.28,.17),b);}
+ diffuseColor.rgb=col;`;
+function build3T(){
+ const{cols,rows}=cfg,S6=Math.PI/3,TS=.97/1.1547;
+ const field=terrainField();
+ // decorations first, so missing models can load before we rebuild
+ const plan=[],need=new Set(),put=(name,x,z,s,ry,c,sx,sy,sz,yo=0)=>{need.add(name);plan.push([name,x,z,s,ry,c,sx,sy,sz,yo,curK])};let curK='';
+ const keys=[];
+ for(let c=0;c<cols;c++)for(let r=0;r<rows;r++){
+  const k=c+'_'+r,d=view(k),[x,z]=P3(c,r);keys.push(k);curK=k;
+  const rnd=((c*73856093)^(r*19349663))>>>0,rr=n=>nHash(rnd,n),rot=n=>rr(n)*Math.PI*2;
+  if(!d){if(rnd%4===0)put('cloud_big',x,z,.28,rot(1),'#9aa3a9',null,null,null,.75);continue}
+  let dc=null;if(gmView()&&showFog&&d.s==='u')dc='#7d8580';else if(!gmView()&&d.s==='v')dc='#c4ccd0';
+  const up=d.up.length>0,scatter=(names,n,s0,s1,rad,tint)=>{for(let i=0;i<n;i++){const a=rr(i*3)*Math.PI*2,rd=Math.sqrt(rr(i*3+1))*rad,px=x+Math.cos(a)*rd,pz=z+Math.sin(a)*rd;if(up&&Math.hypot(px-x,pz-z)<.42)continue;put(names[(rnd+i)%names.length],px,pz,s0+(s1-s0)*rr(i*3+2),rot(i+50),tint||dc)}};
+  switch(d.t){
+   case'forest':scatter(['tree_single_A','tree_single_B','trees_A_small','tree_single_A'],up?5:8,.55,.85,.72);break;
+   case'jungle':scatter(['trees_B_small','tree_single_B','trees_A_small'],up?6:10,.6,.9,.74,dc||'#9cc79a');break;
+   case'hills':scatter(['tree_single_A','rock_single_A'],2,.6,.9,.6);break;
+   case'mount':scatter(['rock_single_E','rock_single_C'],3,1.2,1.8,.7);break;
+   case'swamp':scatter(['waterplant_A','waterlily_A','tree_single_B','waterplant_A'],5,1,1.6,.65);break;
+   case'desert':scatter(['rock_single_A','rock_single_C'],3,1.1,1.6,.65);break;
+   case'tundra':scatter(['rock_single_E','tree_single_A'],3,.7,1.2,.65,dc||'#dbe6e2');break;
+   case'waste':scatter(['tree_single_A_cut','rock_single_C'],3,.8,1.3,.65);break;
+   case'grass':if(!up)scatter(['tree_single_A'],rnd%3===0?2:0,.6,.85,.6);break;
+   case'plains':scatter(['rock_single_A'],rnd%4===0?1:0,1,1.3,.6);break;
+  }
+  const v=variant(d.o),SL=[[0,0],[.36,.2],[-.36,.2],[0,-.4]],many=d.up.length>1;
+  d.up.slice(0,4).forEach((u,j)=>{const[sx,sz]=many?SL[j]:[0,0],k2=many?.68:1;(UPM[u]?.(v,rnd)||[]).forEach(([n,a,b,s])=>put(n,x+sx+a*k2,z+sz+b*k2,s*k2,(rnd%6)*S6,dc))});
+  for(let s=0;s<6;s++){const n=nbk(c,r,s),nd=n?view(n):null;
+   if(d.w.includes(s)&&(s<3||!nd||!nd.w.includes((s+3)%6))){const a0=S6*s,a1=S6*(s+1),px=x+.985*Math.cos(a0),pz=z+.985*Math.sin(a0),qx=x+.985*Math.cos(a1),qz=z+.985*Math.sin(a1);
+    put('wall_straight',(px+qx)/2,(pz+qz)/2,1,-Math.atan2(qz-pz,qx-px),null,Math.hypot(qx-px,qz-pz)*.5,.5,.3)}}
+ }
+ const missing=[...need].filter(n=>!MD[n]);
+ if(missing.length){
+  if(MDfail)return false;
+  const msg=$('#v3msg');let done=0;msg.hidden=false;msg.textContent='Loading 3D models…';
+  Promise.all(missing.map(n=>loadModel(n).then(()=>{done++;msg.textContent=`Loading 3D models… ${done} of ${missing.length}`}))).then(()=>{msg.hidden=true;sched3()}).catch(()=>{MDfail=true;msg.textContent='The 3D models could not load, so the simple shapes are showing.';setTimeout(()=>msg.hidden=true,6000);sched3()});
+  return false;
+ }
+ const{world}=T3;disposeTree(world);world.clear();
+ // terrain mesh
+ const W=cols*1.5+.6,D=R3*(rows+.5)+.2,seg=Math.max(4,Math.min(11,Math.sqrt(260000/(W*D)))),nx=Math.ceil(W*seg),nz=Math.ceil(D*seg);
+ const geo=new THREE.PlaneGeometry(W,D,nx,nz);geo.rotateX(-Math.PI/2);
+ const P=geo.attributes.position,cnt=P.count,colA=new Float32Array(cnt*3),aux=new Float32Array(cnt*4),hgrid=new Float32Array(cnt);
+ for(let i=0;i<cnt;i++){const x=P.getX(i),z=P.getZ(i),s=field(x,z)||{h:FOGT.h,r:.18,g:.21,b:.2,sn:0,rv:0,rd:0,mtn:0};
+  P.setY(i,s.h);hgrid[i]=s.h;colA[i*3]=s.r;colA[i*3+1]=s.g;colA[i*3+2]=s.b;aux[i*4]=s.sn;aux[i*4+1]=s.rv;aux[i*4+2]=s.rd;aux[i*4+3]=s.mtn}
+ geo.setAttribute('color',new THREE.BufferAttribute(colA,3));geo.setAttribute('aux',new THREE.BufferAttribute(aux,4));geo.computeVertexNormals();
+ const hAt=(x,z)=>{const fx=(x+W/2)/W*nx,fz=(z+D/2)/D*nz,ix=Math.max(0,Math.min(nx-1,Math.floor(fx))),iz=Math.max(0,Math.min(nz-1,Math.floor(fz))),tx=fx-ix,tz=fz-iz,g=(a,b)=>hgrid[b*(nx+1)+a];
+  return g(ix,iz)*(1-tx)*(1-tz)+g(ix+1,iz)*tx*(1-tz)+g(ix,iz+1)*(1-tx)*tz+g(ix+1,iz+1)*tx*tz};
+ // per-hex lookups for borders, fog and selection
+ const own=new Uint8Array(cols*rows*4),st=new Uint8Array(cols*rows*4),cc=new THREE.Color();
+ for(let c=0;c<cols;c++)for(let r=0;r<rows;r++){const d=view(c+'_'+r),i=(r*cols+c)*4,f=d&&fac(d.o);
+  if(f){cc.set(f.color);own[i]=cc.r*255;own[i+1]=cc.g*255;own[i+2]=cc.b*255;own[i+3]=255}
+  st[i]=!d?0:d.s==='e'?255:d.s==='v'?128:0}
+ const mkTex=a=>{const t=new THREE.DataTexture(a,cols,rows,THREE.RGBAFormat);t.needsUpdate=true;return t};
+ const sel3=sel&&inb(...pk(sel))?pk(sel):[-9,-9];
+ const uni=T3.uni||(T3.uni={uTime:{value:0}});uni.uOwn?.value.dispose();uni.uState?.value.dispose();
+ Object.assign(uni,{uOwn:{value:mkTex(own)},uState:{value:mkTex(st)},uDim:{value:new THREE.Vector2(cols,rows)},uOff:{value:new THREE.Vector2((cols-1)*.75,R3*(rows+.5)/2)},uSel:{value:new THREE.Vector2(sel3[0],sel3[1])},uGM:{value:gmView()?1:0},uFog:{value:showFog?1:0},uGrid:{value:showIds?1:.35}});
+ const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.92,metalness:0});
+ mat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,uni);
+  sh.vertexShader=TERR_VS_HEAD+"\n"+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vAux=aux;vW=(modelMatrix*vec4(position,1.)).xyz;vWN=normalize(mat3(modelMatrix)*normal);');
+  sh.fragmentShader=TERR_FS_HEAD+"\n"+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+TERR_FS_BODY)};
+ const tm=new THREE.Mesh(geo,mat);tm.receiveShadow=true;world.add(tm);
+ // water
+ const wg=new THREE.PlaneGeometry(W,D,Math.ceil(nx/2),Math.ceil(nz/2));wg.rotateX(-Math.PI/2);const WP=wg.attributes.position,dep=new Float32Array(WP.count);
+ let anyWater=false;for(let i=0;i<WP.count;i++){dep[i]=-hAt(WP.getX(i),WP.getZ(i));if(dep[i]>0)anyWater=true}
+ if(anyWater){wg.setAttribute('depth',new THREE.BufferAttribute(dep,1));
+  const wm=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{uTime:uni.uTime},
+   vertexShader:`attribute float depth;varying float vD;varying vec3 vP;void main(){vD=depth;vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+   fragmentShader:`varying float vD;varying vec3 vP;uniform float uTime;
+    float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+    void main(){if(vD<-.005)discard;float w=n(vP.xz*3.+vec2(uTime*.25,uTime*.15))*.6+n(vP.xz*7.-vec2(uTime*.3,0.))*.4;
+     vec3 c=mix(vec3(.36,.72,.76),vec3(.1,.33,.47),smoothstep(.0,.35,vD));c+=vec3(.9,.95,1.)*pow(w,6.)*.55;
+     float foam=smoothstep(.07,.0,vD)*(.55+.45*n(vP.xz*12.+uTime*.6));c=mix(c,vec3(.95,.97,.97),foam*.8);
+     gl_FragColor=vec4(c,smoothstep(-.005,.03,vD)*mix(.62,.9,smoothstep(0.,.3,vD)));}`});
+  const wmesh=new THREE.Mesh(wg,wm);wmesh.position.y=-.005;world.add(wmesh)}
+ // props
+ const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),Y=new THREE.Vector3(0,1,0),pos=new THREE.Vector3(),scl=new THREE.Vector3(),col=new THREE.Color(),WH=new THREE.Color(1,1,1);
+ const by={},top={};plan.forEach(p=>(by[p[0]]||(by[p[0]]=[])).push(p));
+ for(const n in by){const list=by[n],cloud=n.startsWith('cloud');
+  for(const part of MD[n].parts){const im=new THREE.InstancedMesh(part,MDmat,list.length);im.castShadow=!cloud;im.receiveShadow=true;im.userData.keep=true;
+   list.forEach(([,x,z,s,ry,c,sx,sy,sz,yo],j)=>{const y=Math.max(0,hAt(x,z))+yo-(cloud?0:.02);pos.set(x,y,z);q.setFromAxisAngle(Y,ry);scl.set(sx??s,sy??s,sz??s);m4.compose(pos,q,scl);im.setMatrixAt(j,m4);im.setColorAt(j,c?col.set(c):WH)});
+   im.instanceMatrix.needsUpdate=true;if(im.instanceColor)im.instanceColor.needsUpdate=true;world.add(im)}}
+ const hgt={};keys.forEach(k=>{const[x,z]=P3(...pk(k));hgt[k]=Math.max(0,hAt(x,z))});
+ plan.forEach(([n,x,z,s,,,,sy,,yo,kk])=>{if(n.startsWith('cloud')||n==='wall_straight'||!n.startsWith('building'))return;const t=Math.max(0,hAt(x,z))+MD[n].box.max.y*(sy??s);if(!(t<top[kk]))top[kk]=t});
+ T3.hexMesh=tm;T3.keys=null;T3.hgt=hgt;T3.top=top;T3.terrain=true;
+ return true;
+}
+
 /* ---------- 3D models (KayKit Medieval Hexagon Pack, CC0, by Kay Lousberg) ---------- */
-let useModels=true;try{useModels=localStorage.getItem('hexcrawl-models')!=='off'}catch{}
 const MD={},MDload={};let MDmat=null,MDloader=null,MDbusy=0,MDfail=false;
 async function modelKit(){
  if(MDloader)return;
@@ -674,13 +846,16 @@ function variant(id){const f=fac(id);if(!f)return'yellow';const c=new THREE.Colo
 const TOPC={none:'#8f8d86',plains:'#c8d27a',grass:'#93c66a',forest:'#74ae5c',jungle:'#559c50',hills:'#b6b26c',mount:'#9b958a',desert:'#e4ca8a',tundra:'#e2eaec',swamp:'#7c9762',coast:'#86c3d9',sea:'#4f97c4',waste:'#a68d76'};
 const HM={none:.45,plains:.5,grass:.5,forest:.5,jungle:.5,hills:.6,mount:.7,desert:.48,tundra:.5,swamp:.42,coast:.32,sea:.28,waste:.47};
 const UPM={
- city:v=>[['building_castle_'+v,0,0,.38]],
- village:v=>[['building_home_A_'+v,-.18,.05,.5],['building_home_B_'+v,.2,-.08,.5]],
- farm:v=>[['building_grain',0,.08,.42],['building_windmill_'+v,.05,-.12,.3]],
- mine:v=>[['building_mine_'+v,0,0,.42]],
+ city:v=>[['building_castle_'+v,0,-.05,.34],['building_market_'+v,.42,.2,.26],['building_tavern_'+v,-.42,.22,.26],['building_well_'+v,0,.38,.24],
+  ['building_home_A_'+v,.4,-.34,.22],['building_home_B_'+v,-.4,-.32,.22],['building_blacksmith_'+v,.05,-.5,.22]],
+ district:(v,r=0)=>{const H=['building_home_A_','building_home_B_'],X=[['building_market_','building_tavern_','building_blacksmith_','building_well_'][r%4]+v,0,0,.24];
+  return [X,...[[.4,.22],[-.4,.22],[0,.48],[.4,-.26],[-.4,-.26],[0,-.48],[.68,-.02],[-.68,-.02]].map(([a,b],i)=>[H[(r>>i)&1]+v,a,b,.27])]},
+ village:(v,r=0)=>[['building_home_A_'+v,-.2,.06,.26],['building_home_B_'+v,.22,-.08,.26],['building_home_'+'AB'[r&1]+'_'+v,.05,.34,.22],['building_well_'+v,.02,-.32,.2]],
+ farm:v=>[['building_grain',-.12,.12,.42],['building_grain',.3,.22,.32],['building_windmill_'+v,.12,-.2,.3]],
+ mine:v=>[['building_mine_'+v,0,0,.42],['rock_single_C',.3,.22,1.1]],
  quarry:()=>[['resource_stone',0,0,1.3],['rock_single_A',.25,.15,1.4],['rock_single_C',-.22,.12,1.4]],
  lumber:v=>[['building_lumbermill_'+v,0,0,.42]],
- tower:v=>[['building_tower_A_'+v,0,0,.42]],
+ tower:v=>[['building_tower_B_'+v,0,0,.4]],
  ruins:()=>[['building_destroyed',0,0,.5]],
  shrine:v=>[['building_church_'+v,0,0,.4]],
  poi:v=>[['flag_'+v,0,0,2.4]],
@@ -714,7 +889,7 @@ function build3M(){
    case'grass':if(!up&&rnd%3===0)deco('tree_single_A',.8,jit(2)*.6,jit(6)*.6);break;
   }
   const v=variant(d.o),SL=[[0,0],[.36,.2],[-.36,.2],[0,-.4]],many=d.up.length>1;
-  d.up.slice(0,4).forEach((u,j)=>{const[sx,sz]=many?SL[j]:[0,0],k2=many?.68:1;(UPM[u]?.(v)||[]).forEach(([n,a,b,s])=>put(n,x+sx+a*k2,h,z+sz+b*k2,s*k2,rot,dc))});
+  d.up.slice(0,4).forEach((u,j)=>{const[sx,sz]=many?SL[j]:[0,0],k2=many?.68:1;(UPM[u]?.(v,rnd)||[]).forEach(([n,a,b,s])=>put(n,x+sx+a*k2,h,z+sz+b*k2,s*k2,rot,dc))});
   const f=fac(d.o);
   for(let s=0;s<6;s++){
    const n=nbk(c,r,s),nd=n?view(n):null,a0=S6*s,a1=S6*(s+1),hn=nd?(HM[nd.t]??.48):.3;
@@ -791,6 +966,7 @@ function build3P(){
  };
  const UP3={
   city:[['box','#ece6d8',0,0,0,.4,.34,.4],['box','#ece6d8',.18,0,.16,.15,.6,.15],['cone4','#b5452f',.18,.6,.16,.14,.22,.14],['cone4','#b5452f',0,.34,0,.3,.2,.3]],
+  district:[['box','#c89a6a',-.16,0,-.1,.16,.2,.16],['cone4','#7a3b22',-.16,.2,-.1,.15,.14,.15],['box','#ece6d8',.14,0,-.08,.16,.26,.16],['cone4','#b5452f',.14,.26,-.08,.15,.14,.15],['box','#c89a6a',0,0,.18,.18,.16,.18],['cone4','#7a3b22',0,.16,.18,.17,.13,.17]],
   village:[['box','#c89a6a',0,0,0,.2,.16,.2],['cone4','#7a3b22',0,.16,0,.18,.16,.18],['box','#c89a6a',.2,0,.12,.14,.12,.14],['cone4','#7a3b22',.2,.12,.12,.13,.12,.13]],
   farm:[['box','#e2c25a',0,0,0,.5,.03,.38],['box','#c9a43b',0,.03,0,.5,.015,.06]],
   mine:[['box','#3a332d',0,0,0,.28,.24,.14],['box','#8a5a2b',0,.24,0,.34,.05,.18]],
@@ -847,8 +1023,9 @@ function build3P(){
 }
 function build3(){
  if(!T3)return;let ok=false;
- if(useModels&&!MDfail){try{ok=build3M()}catch(e){console.error(e);MDfail=true}}
- if(!ok)build3P();
+ T3.terrain=false;
+ if(style3!=='simple'&&!MDfail){try{ok=style3==='terrain'?build3T():build3M()}catch(e){console.error(e);if(style3==='terrain'){style3='tiles';try{ok=build3M()}catch{}}else MDfail=true}}
+ if(!ok){build3P();T3.terrain=false}
  const{cols,rows}=cfg,W=cols*1.5+1,D=R3*(rows+.5),big=Math.max(W,D);
  const sh=T3.sun.shadow.camera;sh.left=-big*.75;sh.right=big*.75;sh.top=big*.75;sh.bottom=-big*.75;sh.near=1;sh.far=big*4;sh.updateProjectionMatrix();
  T3.sun.position.set(-big*.6,big*1.2,big*.5);T3.sun.target.position.set(0,0,0);
@@ -862,7 +1039,8 @@ function loop3(){
  cam.position.set(o.tx+o.dist*Math.sin(o.ph)*Math.sin(o.th),o.dist*Math.cos(o.ph),o.tz+o.dist*Math.sin(o.ph)*Math.cos(o.th));cam.lookAt(o.tx,0,o.tz);
  const still=RM.matches;
  if(party.k&&inb(...pk(party.k))){const[c,r]=pk(party.k),[x,z]=P3(c,r);pt.visible=true;pt.position.set(x,((T3.top&&T3.top[party.k])||T3.hgt[party.k]||.5)+.15+(still?0:Math.sin(t*2)*.06),z);pt.rotation.y=still?0:t*.6}else pt.visible=false;
- if(sel&&inb(...pk(sel))){const[c,r]=pk(sel),[x,z]=P3(c,r);ring.visible=true;ring.position.set(x,(T3.hgt[sel]||.5)+.03,z)}else ring.visible=false;
+ if(T3.uni){T3.uni.uTime.value=t;if(T3.uni.uSel){const sp=sel&&inb(...pk(sel))?pk(sel):[-9,-9];T3.uni.uSel.value.set(sp[0],sp[1])}}
+ if(!T3.terrain&&sel&&inb(...pk(sel))){const[c,r]=pk(sel),[x,z]=P3(c,r);ring.visible=true;ring.position.set(x,(T3.hgt[sel]||.5)+.03,z)}else ring.visible=false;
  renderer.render(scene,cam);raf3=requestAnimationFrame(loop3);
 }
 function sched3(){if(mode3&&T3){clearTimeout(b3T);b3T=setTimeout(build3,120)}}
