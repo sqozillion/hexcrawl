@@ -39,7 +39,7 @@ aside{background:var(--panel);overflow:auto;padding:14px 14px 28px}
 #map text{text-anchor:middle;dominant-baseline:middle;fill:#1b2420;font-family:'Alegreya Sans',sans-serif;font-weight:700;paint-order:stroke;stroke:rgba(255,255,255,.72);stroke-width:2.5px}
 #map text.nm{font-weight:500;font-style:italic}
 #map text.rg{font-family:'Alegreya SC',serif;fill:#fff;stroke:rgba(20,26,23,.75);stroke-width:3.5px;letter-spacing:.06em}
-#map .sel{fill:none;stroke:var(--acc);stroke-width:3.5;stroke-dasharray:7 5;animation:ants 1.2s linear infinite}
+#map .sel{fill:none;stroke:#fff;filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85));stroke-width:3.5;stroke-dasharray:7 5;animation:ants 1.2s linear infinite}
 @keyframes ants{to{stroke-dashoffset:-24}}
 @media(prefers-reduced-motion:reduce){#map .sel{animation:none}}
 .gl{fill:none;stroke:rgba(0,0,0,.36);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
@@ -70,6 +70,9 @@ textarea.gm{background:light-dark(#fff4ef,#2c1f1b);border-color:light-dark(#efc2
 .ck input{width:18px;height:18px;accent-color:var(--acc)}
 .hx{display:flex;align-items:center;gap:10px;margin-bottom:2px}
 .hid{font:700 40px/1 'Alegreya SC',serif}
+.hti{display:flex;flex-direction:column;gap:3px;min-width:0}
+.hnm{font:700 30px/1.05 'Alegreya SC',serif;overflow-wrap:anywhere}
+.hsub{font:700 15px/1 'Alegreya SC',serif;color:var(--mute);letter-spacing:.04em}
 .hx .x{margin-left:auto;min-height:36px;width:40px;padding:0}
 .sub{font-size:17px;font-style:italic;margin:0 0 4px}
 .kv{display:grid;grid-template-columns:7.5em 1fr;gap:6px 10px;margin:12px 0;font-size:15px}.kv dt{color:var(--mute)}.kv dd{margin:0}
@@ -456,7 +459,8 @@ function renderInsp(){
   return;
  }
  const[c,r]=pk(sel),id=label(c,r);
- const head=`<div class="hx"><span class="hid">${id}</span><button class="btn x" id="xsel" aria-label="Close hex details">✕</button></div>`;
+ const nm=gmView()?(H[sel]||BLANK).n:(view(sel)||{}).n;
+ const head=`<div class="hx"><div class="hti">${nm?`<span class="hnm" id="hnm">${esc(nm)}</span><span class="hsub">Hex ${id}</span>`:`<span class="hid" id="hnm">${id}</span>`}</div><button class="btn x" id="xsel" aria-label="Close hex details">✕</button></div>`;
  if(gmView()){
   const g=H[sel]||BLANK;
   el.innerHTML=head+`
@@ -474,7 +478,7 @@ function renderInsp(){
   const d=view(sel);
   if(!d){el.innerHTML=head+`<p class="mute">Unexplored. Nothing is known about this hex yet.</p>`+(party.k===sel?'<p>The party is here.</p>':'');return}
   const f=fac(d.o),g=reg(d.rg);
-  el.innerHTML=head+(d.n?`<p class="sub">${esc(d.n)}</p>`:'')+`<dl class="kv">
+  el.innerHTML=head+`<dl class="kv">
    <dt>Terrain</dt><dd><span class="dot" style="background:${TC[d.t].col}"></span> ${TC[d.t].name}</dd>
    <dt>Owner</dt><dd>${f?`<span class="dot" style="background:${f.color}"></span> ${esc(f.name)}`:'Neutral'}</dd>
    ${g?`<dt>Region</dt><dd>${esc(g.name)}</dd>`:''}
@@ -503,6 +507,7 @@ I.addEventListener('change',e=>{
  if(SELF[t.id]){begin();patch(sel,{[SELF[t.id]]:t.value});end();return}
  if(TXT[t.id]&&txtSnap&&txtSnap.k===sel){const now=H[sel]||null;if(JSON.stringify(now)!==JSON.stringify(txtSnap.v)){undo.push(new Map([[sel,txtSnap.v]]));tick()}txtSnap=null}
 });
+I.addEventListener('input',e=>{if(e.target.id!=='i-n')return;const v=e.target.value.trim(),h=I.querySelector('.hti'),id=label(...pk(sel));if(h)h.innerHTML=v?`<span class="hnm" id="hnm">${esc(v)}</span><span class="hsub">Hex ${id}</span>`:`<span class="hid" id="hnm">${id}</span>`});
 I.addEventListener('focusin',e=>{if(TXT[e.target.id])txtSnap={k:sel,v:H[sel]?structuredClone(H[sel]):null}});
 I.addEventListener('input',e=>{const f=TXT[e.target.id];if(!f||!sel)return;H[sel]={...(H[sel]||BLANK),[f]:e.target.value};mark(sel);if(f==='n')render()});
 
@@ -617,8 +622,8 @@ function init3(){
  const pin=new THREE.Mesh(new THREE.ConeGeometry(.22,.6,16),pm);pin.rotation.x=Math.PI;pin.position.y=.3;pin.castShadow=true;
  const head=new THREE.Mesh(new THREE.SphereGeometry(.24,20,14),pm);head.position.y=.72;head.castShadow=true;
  const dotm=new THREE.Mesh(new THREE.SphereGeometry(.1,12,8),new THREE.MeshStandardMaterial({color:0xffffff}));dotm.position.set(0,.74,.18);
- party.add(pin,head,dotm);scene.add(party);
- const ring=new THREE.Mesh(new THREE.TorusGeometry(.93,.05,6,6),new THREE.MeshBasicMaterial({color:0xd9472b}));ring.rotation.x=Math.PI/2;scene.add(ring);
+ const pinG=new THREE.Group();pinG.add(pin,head,dotm);party.add(pinG);party.userData.pin=pinG;scene.add(party);
+ const ring=new THREE.Mesh(new THREE.TorusGeometry(.93,.05,6,6),new THREE.MeshBasicMaterial({color:0xffffff}));ring.rotation.x=Math.PI/2;scene.add(ring);
  let post=null;try{const gl2=renderer.capabilities.isWebGL2,rt=new THREE.WebGLRenderTarget(4,4,{samples:gl2?4:0});
   const pm2=new THREE.ShaderMaterial({uniforms:{tD:{value:rt.texture}},depthTest:false,depthWrite:false,
    vertexShader:'varying vec2 vU;void main(){vU=uv;gl_Position=vec4(position.xy,0.,1.);}',
@@ -749,7 +754,7 @@ const TILE_FS_BODY=`
  vec4 own=texelFetch(uOwn,H,0);ivec2 N=nbOf(H,ei);vec4 nown=inMap(N)?texelFetch(uOwn,N,0):vec4(0);
  if(own.a>.5){col=mix(col,own.rgb,.08);
   if(distance(own,nown)>.01){float b=smoothstep(.15,.09,de);col=mix(col,own.rgb*1.08,b*.9);col=mix(col,own.rgb,smoothstep(.24,.15,de)*.28);}}
- if(H==ivec2(uSel)){float b=smoothstep(.11,.06,de)*(.75+.25*sin(uTime*4.));col=mix(col,vec3(.85,.28,.17),b);}
+ if(H==ivec2(uSel)){float b=smoothstep(.11,.06,de)*(.75+.25*sin(uTime*4.));col=mix(col,vec3(1.,.99,.95),b);}
  }
  diffuseColor.rgb=col;`;
 const TERR_FS_BODY=`
@@ -780,7 +785,7 @@ const TERR_FS_BODY=`
   if(st<.25){float cl=tf(P*1.3+vec2(uTime*.04,uTime*.02));col=mix(vec3(.17,.2,.2),vec3(.42,.47,.5),smoothstep(.35,.8,cl));}
   else if(st<.75){col=mix(col,vec3(.55,.6,.64)*dot(col,vec3(.33))*1.6,.28);}
  }else if(uFog>.5){if(st<.25)col*=.5;else if(st<.75)col*=.8;}
- if(H==ivec2(uSel)){float b=smoothstep(.09,.04,de)*(.75+.25*sin(uTime*4.));col=mix(col,vec3(.85,.28,.17),b);}
+ if(H==ivec2(uSel)){float b=smoothstep(.09,.04,de)*(.75+.25*sin(uTime*4.));col=mix(col,vec3(1.,.99,.95),b);}
  diffuseColor.rgb=col;`;
 function build3T(){
  const{cols,rows}=cfg,S6=Math.PI/3,TS=.97/1.1547;
@@ -1145,12 +1150,24 @@ function build3(){
  if(!T3.fitted){T3.fitted=true;T3.o.dist=big*1.15;T3.o.tx=0;T3.o.tz=0;if(party.k){const[c,r]=pk(party.k);if(inb(c,r)){const[x,z]=P3(c,r);T3.o.tx=x;T3.o.tz=z;T3.o.dist=Math.min(T3.o.dist,22)}}}
 }
 let raf3=0;const RM=matchMedia('(prefers-reduced-motion: reduce)');
+// party token: a KayKit camp on open ground, a tall standard above buildings and forests
+function partyKit(){
+ if(T3.pk)return;T3.pk=1;
+ Promise.all(['flag_red','sack','crate_A_small','barrel'].map(loadModel)).then(()=>{
+  const mk=(n,x,z,s,ry)=>{const g=new THREE.Group();for(const p of MD[n].parts){const m=new THREE.Mesh(p,p.userData.mat||MDmat);m.castShadow=m.receiveShadow=true;g.add(m)}g.position.set(x,0,z);g.scale.setScalar(s);g.rotation.y=ry;return g};
+  const camp=new THREE.Group();camp.add(mk('flag_red',0,0,3.4,-.5),mk('crate_A_small',.24,-.16,1.35,.35),mk('crate_A_small',.25,-.15,.95,1.1).translateY(.19),mk('sack',.2,.2,1.6,1.2),mk('barrel',-.24,.12,1.05,0),mk('sack',-.16,-.22,1.4,2.4));
+  const std=new THREE.Group(),fl=mk('flag_red',0,0,3.4,-.5),pole=new THREE.Mesh(new THREE.BoxGeometry(1,1,1).translate(0,.5,0),new THREE.MeshStandardMaterial({color:0x7b4a2c,roughness:.9}));pole.castShadow=true;pole.scale.set(.12,1,.12);pole.rotation.y=-.5;std.add(fl,pole);std.position.set(.42,0,.45);std.userData={fl,pole};
+  T3.party.add(camp,std);T3.party.userData.pin.visible=false;T3.camp=camp;T3.std=std;
+ }).catch(()=>{})}
 function loop3(){
  if(!mode3||!T3){raf3=0;return}
  const{cam,o,party:pt,ring,renderer,scene}=T3,t=performance.now()/1000;
  cam.position.set(o.tx+o.dist*Math.sin(o.ph)*Math.sin(o.th),o.dist*Math.cos(o.ph),o.tz+o.dist*Math.sin(o.ph)*Math.cos(o.th));cam.lookAt(o.tx,0,o.tz);
  const still=RM.matches;
- if(party.k&&inb(...pk(party.k))){const[c,r]=pk(party.k),[x,z]=P3(c,r);pt.visible=true;pt.position.set(x,((T3.top&&T3.top[party.k])||T3.hgt[party.k]||.5)+.15+(still?0:Math.sin(t*2)*.06),z);pt.rotation.y=still?0:t*.6}else pt.visible=false;
+ if(party.k&&inb(...pk(party.k))){const[c,r]=pk(party.k),[x,z]=P3(c,r);pt.visible=true;if(!T3.pk)partyKit();
+  if(T3.camp){const g=T3.hgt[party.k]??.5,tp=(T3.top&&T3.top[party.k])||g,open=tp-g<.12;T3.camp.visible=open;T3.std.visible=!open;pt.rotation.y=0;
+   pt.position.set(x,g-.01,z);if(!open){const u=T3.std.userData,h=Math.min(tp-g+.15,1.05);u.pole.scale.y=h;u.fl.position.y=h-.05;u.fl.rotation.y=-.5+(still?0:Math.sin(t*.9)*.25)}}
+  else{pt.position.set(x,((T3.top&&T3.top[party.k])||T3.hgt[party.k]||.5)+.15+(still?0:Math.sin(t*2)*.06),z);pt.rotation.y=still?0:t*.6}}else pt.visible=false;
  if(T3.uni){T3.uni.uTime.value=t;if(T3.uni.uSel){const sp=sel&&inb(...pk(sel))?pk(sel):[-9,-9];T3.uni.uSel.value.set(sp[0],sp[1])}}
  if(!T3.terrain&&!T3.selShader&&sel&&inb(...pk(sel))){const[c,r]=pk(sel),[x,z]=P3(c,r);ring.visible=true;ring.position.set(x,(T3.hgt[sel]||.5)+.03,z)}else ring.visible=false;
  if(T3.post){renderer.setRenderTarget(T3.post.rt);renderer.render(scene,cam);renderer.setRenderTarget(null);renderer.render(T3.post.ps,T3.post.pc)}else renderer.render(scene,cam);raf3=requestAnimationFrame(loop3);
