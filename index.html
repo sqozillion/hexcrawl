@@ -801,7 +801,7 @@ function build3T(){
  for(let c=0;c<cols;c++)for(let r=0;r<rows;r++){
   const k=c+'_'+r,d=view(k),[x,z]=P3(c,r);keys.push(k);curK=k;
   const rnd=((c*73856093)^(r*19349663))>>>0,rr=n=>nHash(rnd,n),rot=n=>rr(n)*Math.PI*2;
-  if(!d){if(rnd%4===0)put('cloud_big',x,z,.28,rot(1),'#9aa3a9',null,null,null,.75);continue}
+  if(!d)continue;
   let dc=null;if(gmView()&&showFog&&d.s==='u')dc='#7d8580';else if(greyV(d))dc='G';
   const up=d.up.length>0,scatter=(names,n,s0,s1,rad,tint)=>{for(let i=0;i<n;i++){const a=rr(i*3)*Math.PI*2,rd=Math.sqrt(rr(i*3+1))*rad,px=x+Math.cos(a)*rd,pz=z+Math.sin(a)*rd;if(up&&Math.hypot(px-x,pz-z)<.42)continue;put(names[(rnd+i)%names.length],px,pz,s0+(s1-s0)*rr(i*3+2),rot(i+50),tint||dc)}};
   switch(d.t){
@@ -959,7 +959,7 @@ function build3M(){
   const k=c+'_'+r,d=view(k),[x,z]=P3(c,r);keys.push(k);curK=k;
   const rnd=((c*73856093)^(r*19349663))>>>0,pick=a=>a[rnd%a.length],rot=(rnd%6)*S6,jit=n=>((rnd>>n)&15)/15-.5;
   if(!d){const h=.3;hgt[k]=h;tops.push(['hex_grass',x,z,h,fogTop.clone()]);
-   put('cloud_big',x+jit(1)*.2,h+.55,z+jit(5)*.2,.3,rot,'#aab3b9');if(rnd%3===0)put('cloud_small',x+.3,h+.75,z-.2,.3,rot,'#b8c0c5');continue}
+   continue}
   const water=d.t==='sea'||d.t==='coast',h=water?.3:HM[d.t]??.48;hgt[k]=h;
   let tc=new THREE.Color(TOPC[d.t]||TOPC.none),dc=null;
   if(gmView()){if(showFog&&d.s==='u'){tc.lerp(dark,.55);dc='#7d8580'}else if(showFog&&d.s==='v'){tc.lerp(dark,.22);dc='#c9cfcb'}}
@@ -1109,8 +1109,7 @@ function build3P(){
  for(let c=0;c<cols;c++)for(let r=0;r<rows;r++,i++){
   const k=c+'_'+r,d=view(k),[x,z]=P3(c,r);keys.push(k);
   let h,cc;
-  if(!d){h=.28;cc=fogC.clone();
-   const cp=pool('cloud','cloud','#9aa4ab',false);[[-.22,.5,-.05,.85],[.24,.56,.12,.7]].forEach(([a,b,e,s])=>put(cp,x+a,b,z+e,s,.55*s,s))}
+  if(!d){h=.28;cc=fogC.clone();}
   else{h=H3[d.t]??.45;cc=new THREE.Color(TC[d.t].col);
    if(d.t==='none')cc.lerp(dark,.35);
    if(gmView()){if(showFog&&d.s==='u')cc.lerp(dark,.55);else if(showFog&&d.s==='v')cc.lerp(dark,.22)}
