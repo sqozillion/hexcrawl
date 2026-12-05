@@ -718,6 +718,26 @@ bool inMap(ivec2 h){return h.x>=0&&h.y>=0&&float(h.x)<uDim.x&&float(h.y)<uDim.y;
 ivec2 nbOf(ivec2 h,int i){bool o=(h.x&1)==1;ivec2 d;
  if(i==0)d=o?ivec2(1,1):ivec2(1,0);else if(i==1)d=ivec2(0,1);else if(i==2)d=o?ivec2(-1,1):ivec2(-1,0);
  else if(i==3)d=o?ivec2(-1,0):ivec2(-1,-1);else if(i==4)d=ivec2(0,-1);else d=o?ivec2(1,0):ivec2(1,-1);return h+d;}`;
+const TILE_FS_HEAD='varying vec3 vW;\n'+TERR_FS_HEAD.slice(TERR_FS_HEAD.indexOf('\n')+1);
+const TILE_FS_BODY=`
+ vec2 P=vW.xz;ivec2 H=hexOf(P);vec2 L=P-hexCtr(H);float best=-9.;int ei=0;
+ for(int i=0;i<6;i++){float a=1.0471976*(float(i)+.5);float d=dot(L,vec2(cos(a),sin(a)));if(d>best){best=d;ei=i;}}
+ float de=R3*.5-best;vec3 col=diffuseColor.rgb;
+ if(inMap(H)){
+ vec4 stx=texelFetch(uState,H,0);int rvb=int(stx.g*255.+.5),rdb=int(stx.b*255.+.5);float rvd=9.,rdd=9.;
+ for(int i=0;i<6;i++){float a0=1.0471976*float(i),a1=a0+1.0471976,am=a0+.5235988;
+  if(((rvb>>i)&1)==1){vec2 A=vec2(cos(a0),sin(a0)),B=vec2(cos(a1),sin(a1)),V=B-A;float t=clamp(dot(L-A,V)/dot(V,V),0.,1.);rvd=min(rvd,length(L-A-V*t));}
+  if(((rdb>>i)&1)==1){vec2 B=vec2(cos(am),sin(am))*R3*.5;float t=clamp(dot(L,B)/dot(B,B),0.,1.);rdd=min(rdd,length(L-B*t));}}
+ if(rdb>0)rdd=min(rdd,length(L)-.04);
+ col=mix(col,vec3(.6,.49,.33),smoothstep(.075,.06,rdd));col=mix(col,col*.8,smoothstep(.09,.075,rdd)*smoothstep(.06,.075,rdd));
+ {float fl=tn(P*7.+vec2(uTime*.6,uTime*.35))*.6+tn(P*15.-vec2(uTime*.9,0.))*.4;
+  col=mix(col,col*.62,smoothstep(.27,.21,rvd));col=mix(col,vec3(.22,.5,.64)+vec3(.5,.55,.55)*pow(fl,5.)*.9,smoothstep(.21,.19,rvd));}
+ vec4 own=texelFetch(uOwn,H,0);ivec2 N=nbOf(H,ei);vec4 nown=inMap(N)?texelFetch(uOwn,N,0):vec4(0);
+ if(own.a>.5){col=mix(col,own.rgb,.08);
+  if(distance(own,nown)>.01){float b=smoothstep(.15,.09,de);col=mix(col,own.rgb*1.08,b*.9);col=mix(col,own.rgb,smoothstep(.24,.15,de)*.28);}}
+ if(H==ivec2(uSel)){float b=smoothstep(.11,.06,de)*(.75+.25*sin(uTime*4.));col=mix(col,vec3(.85,.28,.17),b);}
+ }
+ diffuseColor.rgb=col;`;
 const TERR_FS_BODY=`
  vec2 P=vW.xz;ivec2 H=hexOf(P);if(!inMap(H))discard;
  vec2 L=P-hexCtr(H);float best=-9.;int ei=0;
@@ -914,11 +934,11 @@ function build3M(){
   const rnd=((c*73856093)^(r*19349663))>>>0,pick=a=>a[rnd%a.length],rot=(rnd%6)*S6,jit=n=>((rnd>>n)&15)/15-.5;
   if(!d){const h=.3;hgt[k]=h;tops.push(['hex_grass',x,z,h,fogTop.clone()]);
    put('cloud_big',x+jit(1)*.2,h+.55,z+jit(5)*.2,.3,rot,'#aab3b9');if(rnd%3===0)put('cloud_small',x+.3,h+.75,z-.2,.3,rot,'#b8c0c5');continue}
-  const water=d.t==='sea'||d.t==='coast',h=HM[d.t]??.48;hgt[k]=h;
+  const water=d.t==='sea'||d.t==='coast',h=water?.3:d.t==='mount'?.62:HM[d.t]??.48;hgt[k]=h;
   let tc=new THREE.Color(TOPC[d.t]||TOPC.none),dc=null;
   if(gmView()){if(showFog&&d.s==='u'){tc.lerp(dark,.55);dc='#7d8580'}else if(showFog&&d.s==='v'){tc.lerp(dark,.22);dc='#c9cfcb'}}
   else if(d.s==='v'){tc.lerp(haze,.35);dc='#c4ccd0'}
-  tops.push([water?'hex_water':'hex_grass',x,z,h,tc]);
+  tops.push(['hex_grass',x,z,water?(d.t==='sea'?.12:.21):h,water?tc.lerp(new THREE.Color(d.t==='sea'?'#3b5f63':'#cdb98a'),.75):tc]);
   const up=d.up.length>0,sm=up?.55:1,ox=up?-.32:0,oz=up?-.3:0;
   const deco=(n,s=1,dx=0,dz=0)=>put(n,x+dx,h,z+dz,TS*s,rot,dc);
   const rr=n=>nHash(rnd,n),scatter=(names,n,s0,s1,rad,tint)=>{for(let i=0;i<n;i++){const a=rr(i*3)*Math.PI*2,rd=Math.sqrt(rr(i*3+1))*rad,px=x+Math.cos(a)*rd,pz=z+Math.sin(a)*rd;if(up&&Math.hypot(px-x,pz-z)<.42)continue;put(names[(rnd+i)%names.length],px,h,pz,s0+(s1-s0)*rr(i*3+2),rr(i+50)*Math.PI*2,tint||dc)}};
@@ -926,8 +946,8 @@ function build3M(){
   switch(d.t){
    case'forest':scatter([...PINE,LEAFY[0],PINE[0],LEAFY[1]],up?4:8,.075,.1,.66);scatter(['q:Bush_Common'],2,.1,.14,.68);break;
    case'jungle':scatter(LEAFY,up?4:8,.08,.1,.66,dc||'#a9d48f');scatter(['q:Plant_1_Big','q:Fern_1','q:Plant_1_Big'],4,.07,.11,.7);break;
-   case'hills':deco(pick(['hills_A','hills_B','hills_C','hills_A_trees']),up?.5:.95,ox,oz);break;
-   case'mount':deco(pick(['mountain_A','mountain_B','mountain_C','mountain_A_grass_trees']),up?.5:.95,ox,oz);break;
+   case'hills':scatter([PINE[1],'q:Bush_Common',PINE[0],ROCK[0],'q:Bush_Common'],up?3:6,.06,.09,.66);break;
+   case'mount':{const R=up?[[-.4,-.3,.75]]:[[0,-.05,1],[-.42,.3,.7],[.45,.28,.75],[.1,.5,.55]];R.forEach(([a,b,k2],i)=>put(ROCK[(rnd+i)%3],x+a,h-.02,z+b,1,rr(i+9)*Math.PI*2,dc||'#b9b4ad',.23*k2,.34*k2,.23*k2));scatter([PINE[2]],up?0:2,.05,.065,.75);break;}
    case'swamp':scatter(['q:DeadTree_1'],1,.045,.06,.5);scatter(['q:Grass_Common_Tall'],4,.08,.12,.62);scatter(['waterplant_A','waterlily_A'],3,1.1,1.6,.58);break;
    case'desert':scatter(ROCK,2,.09,.14,.6,dc||'#e2c79c');break;
    case'tundra':scatter([PINE[2],ROCK[1],PINE[0]],3,.055,.08,.6,dc||'#dfe9e6');break;
@@ -941,10 +961,7 @@ function build3M(){
   for(let s=0;s<6;s++){
    const n=nbk(c,r,s),nd=n?view(n):null,a0=S6*s,a1=S6*(s+1),hn=nd?(HM[nd.t]??.48):.3;
    const ex=rad=>{const px=x+rad*Math.cos(a0),pz=z+rad*Math.sin(a0),qx=x+rad*Math.cos(a1),qz=z+rad*Math.sin(a1);return[(px+qx)/2,(pz+qz)/2,Math.hypot(qx-px,qz-pz),-Math.atan2(qz-pz,qx-px)]};
-   if(f&&(!nd||nd.o!==d.o)){const[mx,mz,L,ry]=ex(.84);strips.push([mx,h+.03,mz,L*.92,.06,.11,ry,f.color])}
    if(d.w.includes(s)&&(s<3||!nd||!nd.w.includes((s+3)%6))){const[mx,mz,L,ry]=ex(.985);put((d.rd||[]).includes(s)?'wall_straight_gate':'wall_straight',mx,(!nd||wallFlip(d,nd,s))?h:hn,mz,1,ry+wallFlip(d,nd,s),null,L*.5,.5,.3)}
-   if(d.rv.includes(s)){const[mx,mz,L,ry]=ex(.985);strips.push([mx,Math.min(h,hn)+.03,mz,L*1.02,.06,.24,ry,'#5aaedc'])}
-   if(d.rd.includes(s)){const am=S6*(s+.5),L=R3/2;strips.push([x+Math.cos(am)*L/2,h+.012,z+Math.sin(am)*L/2,L+.06,.025,.15,-am,'#c9a874'])}
   }
  }
  const missing=[...need].filter(n=>!MD[n]);
@@ -958,7 +975,11 @@ function build3M(){
  const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),Y=new THREE.Vector3(0,1,0),pos=new THREE.Vector3(),scl=new THREE.Vector3(),col=new THREE.Color(),W=new THREE.Color(1,1,1);
  // tiles: split once per tile model, coloured tops + textured sides
  const tileGeo={};for(const n of['hex_grass','hex_water']){const g=MD[n].parts[0];tileGeo[n]=n==='hex_grass'?splitTile(g):{top:null,side:g}}
- const topMat=new THREE.MeshStandardMaterial({roughness:.9,flatShading:true});
+ const topMat=new THREE.MeshStandardMaterial({roughness:.9,flatShading:true}),tu=hexUniforms(cols,rows,'tiles');
+ topMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,tu);
+  sh.vertexShader='varying vec3 vW;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vec4 _wp=vec4(transformed,1.);\n#ifdef USE_INSTANCING\n _wp=instanceMatrix*_wp;\n#endif\n vW=(modelMatrix*_wp).xyz;');
+  sh.fragmentShader=TILE_FS_HEAD+'\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+TILE_FS_BODY)};
+ if(tops.some(t=>t[3]<.29))world.add(waterPlane(cols,rows,tu,.3));
  for(const n of['hex_grass','hex_water']){
   const list=tops.filter(t=>t[0]===n);if(!list.length)continue;const top0=MD[n].box.max.y;
   for(const[part,mat]of[[tileGeo[n].top,topMat],[tileGeo[n].side,MDmat]]){
@@ -983,8 +1004,42 @@ function build3M(){
  keys.forEach((k,i)=>{const[x,z]=P3(...pk(k));pos.set(x,0,z);q.identity();scl.set(1,hgt[k],1);m4.compose(pos,q,scl);pm.setMatrixAt(i,m4)});
  pm.instanceMatrix.needsUpdate=true;world.add(pm);
  const top={...hgt};plan.forEach(([n,,y,,s,,,,sy,,kk])=>{if(n.startsWith('cloud')||n.startsWith('wall_'))return;const t=y+MD[n].box.max.y*(sy??s);if(t>top[kk])top[kk]=t});
- T3.hexMesh=pm;T3.keys=keys;T3.hgt=hgt;T3.top=top;
+ T3.hexMesh=pm;T3.keys=keys;T3.hgt=hgt;T3.top=top;T3.terrain=false;T3.selShader=true;
  return true;
+}
+// Per-hex lookups shared by the tile-top and water shaders: owner colour, exploration + river/road bits + water depth.
+function hexUniforms(cols,rows){
+ const own=new Uint8Array(cols*rows*4),st=new Uint8Array(cols*rows*4),cc=new THREE.Color();
+ for(let c=0;c<cols;c++)for(let r=0;r<rows;r++){const d=view(c+'_'+r),i=(r*cols+c)*4,f=d&&fac(d.o);
+  if(f){cc.set(f.color);own[i]=cc.r*255;own[i+1]=cc.g*255;own[i+2]=cc.b*255;own[i+3]=255}
+  st[i]=!d?0:d.s==='e'?255:d.s==='v'?128:0;if(d){st[i+1]=d.rv.reduce((m,b)=>m|1<<b,0);st[i+2]=d.rd.reduce((m,b)=>m|1<<b,0);st[i+3]=d.t==='sea'?255:d.t==='coast'?110:0}}
+ const mk=a=>{const t=new THREE.DataTexture(a,cols,rows,THREE.RGBAFormat);t.needsUpdate=true;return t};
+ const sel3=sel&&inb(...pk(sel))?pk(sel):[-9,-9],uni=T3.uni||(T3.uni={uTime:{value:0}});uni.uOwn?.value.dispose();uni.uState?.value.dispose();uni.uCol?.value.dispose();delete uni.uCol;
+ return Object.assign(uni,{uOwn:{value:mk(own)},uState:{value:mk(st)},uDim:{value:new THREE.Vector2(cols,rows)},uOff:{value:new THREE.Vector2((cols-1)*.75,R3*(rows+.5)/2)},uSel:{value:new THREE.Vector2(sel3[0],sel3[1])},uGM:{value:gmView()?1:0},uFog:{value:showFog?1:0},uGrid:{value:showIds?1:.35},uSun:{value:T3.sun.position.clone().normalize()}});
+}
+function waterPlane(cols,rows,uni,y){
+ const W=cols*1.5+.6,D=R3*(rows+.5)+.2,g=new THREE.PlaneGeometry(W,D,1,1);g.rotateX(-Math.PI/2);
+ const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:uni,
+  vertexShader:'varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
+  fragmentShader:TILE_FS_HEAD+`
+   uniform vec3 uSun;
+   float wav(vec2 p){return tn(p*2.2+vec2(uTime*.18,uTime*.11))*.5+tn(p*4.7-vec2(uTime*.23,-uTime*.07))*.3+tn(p*9.3+vec2(0.,uTime*.35))*.2;}
+   void main(){vec2 p=vW.xz;ivec2 H=hexOf(p);if(!inMap(H))discard;vec4 st=texelFetch(uState,H,0);if(st.a<.1||(uGM<.5&&st.r<.25))discard;
+    vec2 L=p-hexCtr(H);float best=-9.;int ei=0;for(int i=0;i<6;i++){float a=1.0471976*(float(i)+.5);float d=dot(L,vec2(cos(a),sin(a)));if(d>best){best=d;ei=i;}}
+    float de=R3*.5-best;ivec2 N=nbOf(H,ei);float nw=inMap(N)?texelFetch(uState,N,0).a:0.;
+    float dep=st.a*.32;float shore=nw<.1?de:9.;
+    float e=.035,w0=wav(p),wx=wav(p+vec2(e,0.)),wz=wav(p+vec2(0.,e));vec3 Nn=normalize(vec3((w0-wx)*1.6,1.,(w0-wz)*1.6)),V=normalize(cameraPosition-vW);
+    float fres=pow(1.-max(dot(Nn,V),0.),3.);
+    vec3 c=mix(vec3(.3,.66,.66),vec3(.06,.22,.35),smoothstep(.0,.3,dep+smoothstep(.0,.5,shore)*dep*.4));
+    float ca=pow(abs(sin((tn(p*5.+uTime*.3)-tn(p*5.4-uTime*.25))*7.)),10.);c+=vec3(.5,.6,.5)*ca*(1.-smoothstep(.0,.2,dep))*.25;
+    c=mix(c,vec3(.66,.74,.8),fres*.5);vec3 Hh=normalize(uSun+V);c+=vec3(1.,.92,.78)*pow(max(dot(Nn,Hh),0.),140.)*.8;
+    float band=sin(shore*40.-uTime*1.5+tn(p*3.)*5.);float foam=smoothstep(.06,.0,shore)*.8+smoothstep(.2,.02,shore)*smoothstep(.75,1.,band)*.45;foam*=.55+.45*tn(p*14.+uTime*.5);
+    c=mix(c,vec3(.95,.97,.97),clamp(foam,0.,1.));
+    if(uGM>.5&&uFog>.5){if(st.r<.25)c*=.5;else if(st.r<.75)c*=.8;}else if(uGM<.5&&st.r<.75)c=mix(c,vec3(.55,.6,.64)*dot(c,vec3(.33))*1.6,.28);
+    vec4 own=texelFetch(uOwn,H,0);vec4 nown=inMap(N)?texelFetch(uOwn,N,0):vec4(0);
+    if(own.a>.5&&distance(own,nown)>.01)c=mix(c,own.rgb*1.05,smoothstep(.13,.07,de)*.85);
+    gl_FragColor=vec4(c,.93);}`});
+ const mesh=new THREE.Mesh(g,m);mesh.position.y=y;mesh.userData.keep=true;return mesh;
 }
 
 function build3P(){
@@ -1070,9 +1125,9 @@ function build3P(){
 }
 function build3(){
  if(!T3)return;let ok=false;
- T3.terrain=false;
+ T3.terrain=false;T3.selShader=false;
  if(style3!=='simple'&&!MDfail){try{ok=style3==='terrain'?build3T():build3M()}catch(e){console.error(e);if(style3==='terrain'){style3='tiles';try{ok=build3M()}catch{}}else MDfail=true}}
- if(!ok){build3P();T3.terrain=false}
+ if(!ok){build3P();T3.terrain=false;T3.selShader=false}
  const{cols,rows}=cfg,W=cols*1.5+1,D=R3*(rows+.5),big=Math.max(W,D);
  const sh=T3.sun.shadow.camera;sh.left=-big*.75;sh.right=big*.75;sh.top=big*.75;sh.bottom=-big*.75;sh.near=1;sh.far=big*4;sh.updateProjectionMatrix();
  T3.sun.position.set(-big*.75,big*1.0,big*.55);T3.sun.target.position.set(0,0,0);
@@ -1087,7 +1142,7 @@ function loop3(){
  const still=RM.matches;
  if(party.k&&inb(...pk(party.k))){const[c,r]=pk(party.k),[x,z]=P3(c,r);pt.visible=true;pt.position.set(x,((T3.top&&T3.top[party.k])||T3.hgt[party.k]||.5)+.15+(still?0:Math.sin(t*2)*.06),z);pt.rotation.y=still?0:t*.6}else pt.visible=false;
  if(T3.uni){T3.uni.uTime.value=t;if(T3.uni.uSel){const sp=sel&&inb(...pk(sel))?pk(sel):[-9,-9];T3.uni.uSel.value.set(sp[0],sp[1])}}
- if(!T3.terrain&&sel&&inb(...pk(sel))){const[c,r]=pk(sel),[x,z]=P3(c,r);ring.visible=true;ring.position.set(x,(T3.hgt[sel]||.5)+.03,z)}else ring.visible=false;
+ if(!T3.terrain&&!T3.selShader&&sel&&inb(...pk(sel))){const[c,r]=pk(sel),[x,z]=P3(c,r);ring.visible=true;ring.position.set(x,(T3.hgt[sel]||.5)+.03,z)}else ring.visible=false;
  if(T3.post){renderer.setRenderTarget(T3.post.rt);renderer.render(scene,cam);renderer.setRenderTarget(null);renderer.render(T3.post.ps,T3.post.pc)}else renderer.render(scene,cam);raf3=requestAnimationFrame(loop3);
 }
 function sched3(){if(mode3&&T3){clearTimeout(b3T);b3T=setTimeout(build3,120)}}
