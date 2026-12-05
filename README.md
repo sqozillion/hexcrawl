@@ -45,3 +45,8 @@ Free Supabase projects pause after a week with no activity. `.github/workflows/k
 | `hexes_pub` | Everyone | GMs | The player-safe copy of each revealed hex |
 | `meta` | Everyone | GMs | Map settings (`cfg`) and the party token (`party`) |
 | `gms` | Each GM their own row | Dashboard only | Which accounts are GMs |
+
+## Credits
+
+- 3D models: [KayKit Medieval Hexagon Pack](https://kaylousberg.itch.io/kaykit-medieval-hexagon) by Kay Lousberg, CC0 (`assets/kaykit/LICENSE.txt`). Only the models the tracker uses are included.
+- 3D rendering: [three.js](https://threejs.org) r149, MIT (`vendor/three/LICENSE`), served from this repo so the 3D view doesn't depend on a CDN.
