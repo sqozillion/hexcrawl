@@ -121,7 +121,8 @@ dialog h2{font:700 28px/1.1 'Alegreya SC',serif;margin:0 0 6px}
  <symbol id="g-forest" viewBox="-10 -10 20 20"><path fill="rgba(0,0,0,.2)" d="M-7 4l3.2-8L-.6 4zM-.5 5.5L3.3-5.5 7 5.5z"/></symbol>
  <symbol id="g-jungle" viewBox="-10 -10 20 20"><path fill="rgba(0,0,0,.24)" d="M-9 5l3-8 3 8zM-2.5 5.5L1-6.5l3.5 12zM3 6.5l3-8 3 8z"/></symbol>
  <symbol id="g-hills" viewBox="-10 -10 20 20"><path d="M-9 4q4-8 8 0M-1 4q4-8 8 0M-4-1q3-5 6 0"/></symbol>
- <symbol id="g-mount" viewBox="-10 -10 20 20"><path fill="rgba(0,0,0,.16)" d="M-9 6l6-12 6 12M0 6l5-8 4 8"/><path d="M-5-2l2 1.5 2-1.5"/></symbol>
+ <symbol id="g-peak" viewBox="-10 -10 20 20"><path fill="rgba(0,0,0,.2)" d="M-9 7l5-11 3 5 4-10 6 16"/><path d="M-6-.5l2 1.5 1.5-1M1-4.5l2 1.8 1.6-1.4"/></symbol>
+<symbol id="g-mount" viewBox="-10 -10 20 20"><path fill="rgba(0,0,0,.16)" d="M-9 6l6-12 6 12M0 6l5-8 4 8"/><path d="M-5-2l2 1.5 2-1.5"/></symbol>
  <symbol id="g-desert" viewBox="-10 -10 20 20"><path d="M-9 2q4-4 8 0t8 0M-5 6q3-3 6 0"/><circle cx="4" cy="-4" r=".6"/><circle cx="-4" cy="-5" r=".6"/></symbol>
  <symbol id="g-tundra" viewBox="-10 -10 20 20"><path d="M0-5V5M-4.3-2.5l8.6 5M-4.3 2.5l8.6-5"/></symbol>
  <symbol id="g-swamp" viewBox="-10 -10 20 20"><path d="M-8 4h6M2 4h6M-5 4V-1M-7 4l-1-3M-3 4l1-3M5 4V-1M3 4l-1-3M7 4l1-3"/></symbol>
@@ -204,7 +205,8 @@ dialog h2{font:700 28px/1.1 'Alegreya SC',serif;margin:0 0 6px}
 <script>
 {
 const R3=Math.sqrt(3),PAD=8;
-const TERR=[['none','Unset','#c9c5ba'],['plains','Plains','#d3d99a'],['grass','Grassland','#a5c973'],['forest','Forest','#5d9452'],['jungle','Jungle','#357a46'],['hills','Hills','#c2ac6b'],['mount','Mountains','#958b81'],['desert','Desert','#ead492'],['tundra','Tundra','#dfe7e9'],['swamp','Swamp','#788a5a'],['coast','Coast / lake','#86b3d1'],['sea','Sea','#3f73a3'],['waste','Wasteland','#a08672']];
+const TERR=[['none','Unset','#c9c5ba'],['plains','Plains','#d3d99a'],['grass','Grassland','#a5c973'],['forest','Forest','#5d9452'],['jungle','Jungle','#357a46'],['hills','Hills','#c2ac6b'],['mount','Mountains','#958b81'],['peak','Tall mountains','#7a7068'],['desert','Desert','#ead492'],['tundra','Tundra','#dfe7e9'],['swamp','Swamp','#788a5a'],['coast','Coast / lake','#86b3d1'],['sea','Sea','#3f73a3'],['waste','Wasteland','#a08672']];
+const TORD=['none','plains','grass','forest','jungle','hills','mount','desert','tundra','swamp','coast','sea','waste','peak'];
 const TC={};TERR.forEach(t=>TC[t[0]]={name:t[1],col:t[2]});
 const UPS=[['city','City center'],['district','City district'],['village','Village'],['farm','Farm'],['mine','Mine'],['quarry','Quarry'],['lumber','Lumberyard'],['tower','Tower'],['ruins','Ruins'],['shrine','Shrine'],['poi','Point of interest']];
 const UN=Object.fromEntries(UPS);
@@ -575,7 +577,7 @@ $('#e-sample').addEventListener('click',()=>{
  begin();
  for(let c=0;c<cols;c++)for(let r=0;r<rows;r++){
   const n=Math.sin(c*.55+r*.3)+Math.cos(r*.7-c*.2)+Math.sin((c+r)*.21)*1.3;
-  const t=c<2||(c<4&&r>rows*.6)?'sea':c<3||(c<5&&r>rows*.6)?'coast':n>1.7?'mount':n>1?'hills':n>.3?'forest':n>-.4?'plains':n>-1.1?'grass':r>rows*.6?'swamp':'desert';
+  const t=c<2||(c<4&&r>rows*.6)?'sea':c<3||(c<5&&r>rows*.6)?'coast':n>2.1?'peak':n>1.7?'mount':n>1?'hills':n>.3?'forest':n>-.4?'plains':n>-1.1?'grass':r>rows*.6?'swamp':'desert';
   const d=Math.hypot(c-cx,(r-cy)*1.15),s=d<2.6?'e':d<4.6?'v':'u';
   const o=F[0]&&c<cx-1&&r<cy+1&&c>2?F[0].id:F[1]&&c>cx+3&&r>cy-2?F[1].id:'';
   const rg=R1&&t==='forest'&&c>cx?R1.id:R2&&(t==='swamp'||t==='coast')?R2.id:'';
@@ -593,7 +595,7 @@ $('#e-sample').addEventListener('click',()=>{
 
 /* ---------- 3D view ---------- */
 let mode3=false,T3=null,b3T=0;
-const H3={none:.4,plains:.5,grass:.5,forest:.55,jungle:.55,hills:.8,mount:1.15,desert:.48,tundra:.52,swamp:.32,coast:.22,sea:.12,waste:.46};
+const H3={none:.4,plains:.5,grass:.5,forest:.55,jungle:.55,hills:.8,mount:1.0,peak:1.35,desert:.48,tundra:.52,swamp:.32,coast:.22,sea:.12,waste:.46};
 function loadScript(srcs){return new Promise((res,rej)=>{const go=i=>{if(i>=srcs.length)return rej(new Error('load'));const s=document.createElement('script');s.src=srcs[i];s.onload=()=>res();s.onerror=()=>{s.remove();go(i+1)};document.head.appendChild(s)};go(0)})}
 async function set3D(on){
  mode3=on;$('#v3').hidden=!on;$('#map').style.display=on?'none':'';if(on)$('#wrap').scrollTo(0,0);
@@ -665,7 +667,7 @@ const ridge=(x,y)=>{let s=0,a=.5,f=1;for(let i=0;i<4;i++){s+=a*(1-Math.abs(vnois
 // terrain look: base height, ground colour, hill / mountain / snow amounts
 const TT={
  none:{h:.1,c:'#7d8766'},plains:{h:.1,c:'#b3ad55'},grass:{h:.1,c:'#6c9a3c'},forest:{h:.13,c:'#4c7432'},jungle:{h:.13,c:'#3a6a2b'},
- hills:{h:.3,c:'#86934a',hill:1},mount:{h:.55,c:'#857c72',mtn:1},desert:{h:.1,c:'#d6bb76'},tundra:{h:.12,c:'#9aa58c',snow:.75},
+ hills:{h:.3,c:'#86934a',hill:1},mount:{h:.45,c:'#857c72',mtn:.75},peak:{h:.7,c:'#776f68',mtn:1.35},desert:{h:.1,c:'#d6bb76'},tundra:{h:.12,c:'#9aa58c',snow:.75},
  swamp:{h:.02,c:'#56693a'},coast:{h:-.12,c:'#d3c08a'},sea:{h:-.4,c:'#3d6670'},waste:{h:.1,c:'#87715b'},
 };
 const FOGT={h:.06,c:'#2e3533'};
@@ -741,7 +743,7 @@ const TILE_FS_BODY=`
   else if(ty==8){col*=.95+.06*f1+.05*f3*k2;col=mix(col,vec3(.96,.98,1.),smoothstep(.48,.6,tf(P*3.5+4.))*.85);}
   else if(ty==9){col*=.88+.2*f1+.14*f2*k1;col=mix(col,vec3(.22,.3,.26)+.06*f2,smoothstep(.56,.62,tf(P*3.2+2.))*.9);}
   else if(ty==12){vec2 v=vor(P*9.);col*=.9+.16*f1+.1*f3*k2;col=mix(col,col*.55,smoothstep(.05,.0,v.y)*k1);}
-  else if(ty==6){vec2 v=vor(P*6.);col*=.82+.3*v.x+.12*f2*k1;col=mix(col,col*.6,smoothstep(.05,.0,v.y)*k1);}
+  else if(ty==6||ty==13){vec2 v=vor(P*6.);col*=.82+.3*v.x+.12*f2*k1;col=mix(col,col*.6,smoothstep(.05,.0,v.y)*k1);}
   col*=1.+.07*smoothstep(.12,.05,de);}
  vec4 stx=texelFetch(uState,H,0);int rvb=int(stx.g*255.+.5),rdb=int(stx.b*255.+.5);float rvd=9.,rdd=9.;
  for(int i=0;i<6;i++){float a0=1.0471976*float(i),a1=a0+1.0471976,am=a0+.5235988;
@@ -804,6 +806,7 @@ function build3T(){
    case'jungle':scatter(['trees_B_small','tree_single_B','trees_A_small'],up?6:10,.6,.9,.74,dc||'#9cc79a');break;
    case'hills':scatter(['tree_single_A','rock_single_A'],2,.6,.9,.6);break;
    case'mount':scatter(['rock_single_E','rock_single_C'],3,1.2,1.8,.7);break;
+   case'peak':scatter(['rock_single_E','rock_single_C'],4,1.4,2.1,.7);break;
    case'swamp':scatter(['waterplant_A','waterlily_A','tree_single_B','waterplant_A'],5,1,1.6,.65);break;
    case'desert':scatter(['rock_single_A','rock_single_C'],3,1.1,1.6,.65);break;
    case'tundra':scatter(['rock_single_E','tree_single_A'],3,.7,1.2,.65,dc||'#dbe6e2');break;
@@ -922,8 +925,8 @@ function loadModel(name){
 }
 const VARS=[['red',8],['yellow',50],['green',125],['blue',215]];
 function variant(id){const f=fac(id);if(!f)return'yellow';const c=new THREE.Color(f.color),hsl={};c.getHSL(hsl);const h=hsl.h*360;let best='yellow',bd=1e9;for(const[n,v]of VARS){const d=Math.min(Math.abs(h-v),360-Math.abs(h-v));if(d<bd){bd=d;best=n}}return best}
-const TOPC={none:'#8f8d86',plains:'#c8d27a',grass:'#93c66a',forest:'#74ae5c',jungle:'#559c50',hills:'#b6b26c',mount:'#9b958a',desert:'#e4ca8a',tundra:'#e2eaec',swamp:'#7c9762',coast:'#86c3d9',sea:'#4f97c4',waste:'#a68d76'};
-const HM={none:.45,plains:.5,grass:.5,forest:.5,jungle:.5,hills:.6,mount:.7,desert:.48,tundra:.5,swamp:.42,coast:.32,sea:.28,waste:.47};
+const TOPC={none:'#8f8d86',plains:'#c8d27a',grass:'#93c66a',forest:'#74ae5c',jungle:'#559c50',hills:'#b6b26c',mount:'#9b958a',peak:'#8a837a',desert:'#e4ca8a',tundra:'#e2eaec',swamp:'#7c9762',coast:'#86c3d9',sea:'#4f97c4',waste:'#a68d76'};
+const HM={none:.45,plains:.5,grass:.5,forest:.5,jungle:.5,hills:.68,mount:.72,peak:.86,desert:.48,tundra:.5,swamp:.42,coast:.32,sea:.28,waste:.47};
 // Wall parapets face away from the enclosed hex: the side with more walls (then a settlement) counts as inside.
 const WSET=new Set(['city','district','village','tower']),wScore=d=>d?(d.w?.length||0)*10+((d.up||[]).some(u=>WSET.has(u))?5:0):-1;
 const wallFlip=(d,nd,s)=>{const a=wScore(d),b=wScore(nd);return (a>b||(a===b&&s<3))?Math.PI:0};
@@ -962,8 +965,9 @@ function build3M(){
   switch(d.t){
    case'forest':deco(up?'trees_A_small':pick(['trees_A_medium','trees_B_medium']),sm,ox,oz);break;
    case'jungle':deco(up?'trees_B_small':pick(['trees_A_large','trees_B_large']),sm,ox,oz);break;
-   case'hills':deco(pick(['hills_A','hills_B','hills_C','hills_A_trees']),up?.5:.95,ox,oz);break;
-   case'mount':deco(pick(['mountain_A','mountain_B','mountain_C','mountain_A_grass_trees']),up?.5:.95,ox,oz);break;
+   case'hills':if(!up)deco(pick(['rock_single_A','rock_single_C','rock_single_E']),1.1,jit(3)*.5,jit(7)*.5);break;
+   case'mount':deco(pick(['hills_A','hills_B','hills_C','hills_A_trees']),up?.5:.95,ox,oz);break;
+   case'peak':deco(pick(['mountain_A','mountain_B','mountain_C','mountain_A_grass_trees']),up?.5:.95,ox,oz);break;
    case'swamp':deco('waterplant_A',1.6,.3,.2);deco('waterlily_A',2,-.25,.3);deco('tree_single_B',.8,-.3,-.25);break;
    case'desert':deco('rock_single_A',1.4,.35,.2);deco('rock_single_C',1.2,-.3,-.25);break;
    case'tundra':deco('rock_single_E',1.3,.3,-.2);deco('tree_single_A',.8,-.3,.25);break;
@@ -1024,7 +1028,7 @@ function build3M(){
 }
 // Per-hex lookups shared by the tile-top and water shaders: owner colour, exploration + river/road bits + water depth.
 function hexUniforms(cols,rows){
- const own=new Uint8Array(cols*rows*4),st=new Uint8Array(cols*rows*4),ter=new Uint8Array(cols*rows*4),cc=new THREE.Color(),TI=Object.fromEntries(TERR.map((t,i)=>[t[0],i]));
+ const own=new Uint8Array(cols*rows*4),st=new Uint8Array(cols*rows*4),ter=new Uint8Array(cols*rows*4),cc=new THREE.Color(),TI=Object.fromEntries(TORD.map((t,i)=>[t,i]));
  for(let c=0;c<cols;c++)for(let r=0;r<rows;r++){const d=view(c+'_'+r),i=(r*cols+c)*4,f=d&&fac(d.o);
   if(f){cc.set(f.color);own[i]=cc.r*255;own[i+1]=cc.g*255;own[i+2]=cc.b*255;own[i+3]=255}
   st[i]=!d?0:d.s==='e'?255:d.s==='v'?128:0;if(d){st[i+1]=d.rv.reduce((m,b)=>m|1<<b,0);st[i+2]=d.rd.reduce((m,b)=>m|1<<b,0);st[i+3]=d.t==='sea'?255:d.t==='coast'?110:0;ter[i]=TI[d.t]??0}else ter[i]=255}
@@ -1110,7 +1114,7 @@ function build3P(){
    if(d.t==='forest')trees('tree','tree','#2f5f2c',hasUp?[[-.5,-.35],[.5,-.3],[0,.55]]:[[-.4,-.3],[.35,-.25],[0,.3],[-.1,-.55],[.5,.25]]);
    if(d.t==='jungle')trees('palm','palm','#1e5530',hasUp?[[-.5,-.35],[.5,-.3],[-.3,.55],[.3,.55]]:[[-.45,-.3],[.4,-.3],[0,.25],[-.15,-.6],[.55,.25],[-.5,.3],[.2,-.05]]);
    if(d.t==='swamp')trees('tree','tree','#2f5f2c',[[-.45,.2],[.4,-.35]]);
-   if(d.t==='mount'){const p=pool('peak','peak','#7d746b'),s=pool('snow','snow','#f4f6f7');const big=hasUp?[[-.35,-.3,.8]]:[[0,-.05,1],[-.48,.3,.6],[.5,.25,.65]];big.forEach(([a,b,sc])=>{put(p,x+a,h,z+b,sc,sc,sc);put(s,x+a,h+.69*sc,z+b,sc,sc,sc)})}
+   if(d.t==='mount'||d.t==='peak'){const p=pool('peak','peak','#7d746b'),s=pool('snow','snow','#f4f6f7'),k=d.t==='peak'?1.3:.75;const big=(hasUp?[[-.35,-.3,.8]]:[[0,-.05,1],[-.48,.3,.6],[.5,.25,.65]]).map(([a,b,c])=>[a,b,c*k]);big.forEach(([a,b,sc])=>{put(p,x+a,h,z+b,sc,sc,sc);put(s,x+a,h+.69*sc,z+b,sc,sc,sc)})}
    if(d.t==='hills'){const p=pool('hill','hill','#a8925a');(hasUp?[[-.45,-.35],[.45,-.3]]:[[-.3,-.2],[.35,-.1],[0,.4]]).forEach(([a,b])=>put(p,x+a,h,z+b,1,.7,1))}
    d.up.slice(0,4).forEach((u,j)=>{const[sx,sz]=SLOTS[j];(UP3[u]||[]).forEach(([g,colr,a,b,e,w,hh,dd],n)=>put(pool(u+n,g,colr),x+sx+a,h+b,z+sz+e,w,hh,dd))});
    // faction borders, walls, rivers, roads
