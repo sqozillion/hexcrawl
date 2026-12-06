@@ -297,32 +297,34 @@ function trackParty(now){
 const P3h=k=>{const[c,r]=pk(k);return[c*1.5,R3*(r+.5)+(c&1?R3/2:0)]};
 const marchP=now=>pm.from?Math.min(1,(now-pm.t0)/pm.dur):1;
 const easeIO=p=>p<.5?2*p*p:1-2*(1-p)**2;
-// figure shapes, 24 units tall, feet at 0, facing right
+// figure shapes, 24 units tall, feet at 0, facing right. Rounded limbs; one dark outline wraps the whole silhouette.
+// prims: ['l',x1,y1,x2,y2,w] round-capped limb, ['e',cx,cy,rx,ry] ellipse, ['p',d] polygon
 const PF={
- head:'M-3.3-19.4a3.3 3.3 0 1 0 6.6 0a3.3 3.3 0 1 0-6.6 0Z',
- body:'M-3.3 0L-2.7-7L-4.6-7.6L-4.8-13.8Q-4.6-15.9-2.4-15.9H2.4Q4.6-15.9 4.8-13.8L4.6-7.6L2.7-7L3.3 0H.95L0-6L-.95 0Z',
- seat:'M-4.6-.2L-4.8-7.8Q-4.6-9.9-2.4-9.9H2.4Q4.6-9.9 4.8-7.8L4.6-3.4H8.6Q9.4-3.4 9.4-1.7Q9.4 0 8.6 0H-3.8Q-4.6 0-4.6-.2Z',
- gear:['M5.2-31h1.3V0H5.2ZM6.5-31L14.5-27.6L6.5-24.2Z',
-  'M5.4-28h1.1V0H5.4ZM5.95-31.5L7.4-27.6H4.5Z',
-  'M-8.6-10.4a4.1 4.8 0 1 0 8.2 0a4.1 4.8 0 1 0-8.2 0Z',
-  'M5.5-6.6H6.8V-19L6.15-20.8L5.5-19ZM3.9-7.8H8.4V-6.6H3.9Z',
-  'M-5.6-23Q-12-12.5-5.6-2H-6.8Q-10.6-12.5-6.8-23Z']
+ stand:[['l',-1.7,-7.4,-2.1,-1.4,3],['l',1.7,-7.4,2.1,-1.4,3],['l',-4.3,-13.2,-5.5,-7.6,2.7],['l',4.3,-13.2,5.5,-7.6,2.7],['l',0,-13.4,0,-8.6,8.6],['e',0,-20,3.5,3.5]],
+ seat:[['l',-1.4,-1.7,6.4,-1.7,3.3],['l',6.4,-1.7,7.2,-.4,3],['l',3.2,-8,6,-4.4,2.7],['l',0,-8.4,0,-4.8,8.6],['e',0,-15.2,3.5,3.5]],
+ gear:[[['l',5.9,-31,5.9,0,1.4],['p','M6.4-31.4L14.6-28L6.4-24.4Z']],
+  [['l',6,-28,6,0,1.3],['p','M6-32L7.6-27.4H4.4Z']],
+  [['e',-6.2,-10.6,3.6,4.6]],
+  [['l',6.4,-8,6.4,-19.5,1.5],['l',4.4,-7.6,8.4,-7.6,1.3]],
+  [['p','M-5.6-23.6Q-12.4-12.6-5.6-1.6L-6.7-1.6Q-11-12.6-6.7-23.6Z']]]
 };
-function figSVG(i,camp){
- if(camp)return `<path d="${PF.seat}"/><path d="${PF.head}" transform="translate(0,6)"/>`;
- return `<path d="${PF.gear[i]}"/><path d="${PF.body}"/><path d="${PF.head}"/>`;
+const OL=2.4;
+function primSVG(list,o){return list.map(p=>p[0]==='l'?`<line x1="${p[1]}" y1="${p[2]}" x2="${p[3]}" y2="${p[4]}" stroke-width="${o?p[5]+OL:p[5]}"/>`:p[0]==='e'?`<ellipse cx="${p[1]}" cy="${p[2]}" rx="${p[3]}" ry="${p[4]}"${o?` stroke-width="${OL}"`:' stroke="none"'}/>`:`<path d="${p[1]}"${o?` stroke-width="${OL}"`:' stroke="none"'}/>`).join('')}
+function figSVG(i,camp,col,dk){
+ const L=camp?PF.seat:[...PF.gear[i],...PF.stand];
+ return `<g fill="${dk}" stroke="${dk}">${primSVG(L,1)}</g><g fill="${col}" stroke="${col}">${primSVG(L,0)}</g>`;
 }
 const figH=()=>Math.max(11,S*.46);
 function partySVG(){
- const n=party.n,camp=party.camp,col=party.color,dk=shadeHex(col,.42);
+ const n=party.n,camp=party.camp,col=party.color,dk=shadeHex(col,.38);
  const order=[...Array(n).keys()].sort((a,b)=>pSlot(a,n,camp)[1]-pSlot(b,n,camp)[1]);
  let sh='',f='';
- for(const i of order){sh+=`<ellipse data-i="${i}" rx="${r1(S*.1)}" ry="${r1(S*.04)}"/>`;f+=`<g data-i="${i}">${figSVG(i,camp)}</g>`}
+ for(const i of order){sh+=`<ellipse data-i="${i}" rx="${r1(S*.1)}" ry="${r1(S*.04)}"/>`;f+=`<g data-i="${i}">${figSVG(i,camp,col,dk)}</g>`}
  let fire='';
  if(camp){const z=figH()/24;
   fire=`<g id="pfire"><circle r="${r1(S*.3)}" fill="url(#pglow)"/><g transform="scale(${r1(z*100)/100})"><path d="M-5 1.5L5-1.5M-5-1.5L5 1.5" stroke="#5a3a20" stroke-width="2.2" stroke-linecap="round"/><g class="fl"><path d="M0-12Q4.5-6 3.6-1.5Q2.6 1 0 1Q-2.6 1-3.6-1.5Q-4.5-6 0-12Z" fill="#f08a24"/><path d="M0-7Q2.3-3.6 1.8-1Q1.2.6 0 .6Q-1.2.6-1.8-1Q-2.3-3.6 0-7Z" fill="#ffd45a"/></g></g></g>`;
-  const[bx,by]=[-.36,-.12];f=`<g id="pstd" transform="translate(${r1(bx*S)},${r1(by*S)}) scale(${r1(z*100)/100})"><path d="${PF.gear[0]}"/></g>`+f}
- return `<defs><radialGradient id="pglow"><stop offset="0" stop-color="#ffb347" stop-opacity=".55"/><stop offset="1" stop-color="#ffb347" stop-opacity="0"/></radialGradient></defs><g id="pfig"><g class="psh" fill="rgba(0,0,0,.28)">${sh}</g>${camp?fire:''}<g class="pfs" fill="${col}" stroke="${dk}" stroke-width="1.1" stroke-linejoin="round">${f}</g></g>`;
+  const[bx,by]=[-.36,-.12];f=`<g id="pstd" transform="translate(${r1(bx*S)},${r1(by*S)}) scale(${r1(z*100)/100})"><g fill="${dk}" stroke="${dk}">${primSVG(PF.gear[0],1)}</g><g fill="${col}" stroke="${col}">${primSVG(PF.gear[0],0)}</g></g>`+f}
+ return `<defs><radialGradient id="pglow"><stop offset="0" stop-color="#ffb347" stop-opacity=".55"/><stop offset="1" stop-color="#ffb347" stop-opacity="0"/></radialGradient></defs><g id="pfig"><g class="psh" fill="rgba(0,0,0,.28)">${sh}</g>${camp?fire:''}<g class="pfs" stroke-linecap="round" stroke-linejoin="round">${f}</g></g>`;
 }
 function pose2(now){
  const g=document.getElementById('pfig');if(!g||!party.k)return false;
@@ -350,7 +352,7 @@ let raf2=0;
 function loop2(){raf2=0;if(mode3||!party.k)return;if(pose2(performance.now()))raf2=requestAnimationFrame(loop2)}
 function kick2(){if(!raf2&&!mode3&&party.k)raf2=requestAnimationFrame(loop2)}
 function partyIcon(){
- const col=party.color,dk=shadeHex(col,.42),f=(x,i,k)=>`<g transform="translate(${x},24) scale(${k})" fill="${col}" stroke="${dk}" stroke-width="1.3" stroke-linejoin="round">${figSVG(i,false)}</g>`;
+ const col=party.color,dk=shadeHex(col,.38),f=(x,i,k)=>`<g transform="translate(${x},24) scale(${k})" stroke-linecap="round" stroke-linejoin="round">${figSVG(i,false,col,dk)}</g>`;
  return `<svg width="26" height="22" viewBox="-14 -4 30 30" aria-hidden="true">${f(0,0,.82)}${f(-7,2,.72)}${f(7,1,.72)}</svg>`;
 }
 
@@ -1274,23 +1276,35 @@ function build3(){
 let raf3=0;const RM=matchMedia('(prefers-reduced-motion: reduce)');
 // party token in 3D: the same band of faceless warriors, built from simple shapes in the party colour
 function buildParty3(){
- const P=T3.party;for(const c of [...P.children]){P.remove(c);c.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material&&o.material!==T3.pmat)o.material.dispose()})}
- const mat=T3.pmat||(T3.pmat=new THREE.MeshStandardMaterial({roughness:.7,flatShading:true}));mat.color.set(party.color);T3.pcol=party.color;
+ const P=T3.party;for(const c of [...P.children]){P.remove(c);c.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material&&!o.material.userData.party)o.material.dispose()})}
+ const mat=T3.pmat||(T3.pmat=new THREE.MeshStandardMaterial({roughness:.62,side:THREE.DoubleSide}));mat.userData.party=1;
+ // outline: back faces pushed out along their normals in view space, drawn in a dark shade of the party colour
+ const om=T3.omat||(T3.omat=new THREE.ShaderMaterial({side:THREE.BackSide,uniforms:{uC:{value:new THREE.Color()},uT:{value:.0065}},
+  vertexShader:'uniform float uT;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);mv.xyz+=normalize(normalMatrix*normal)*uT;gl_Position=projectionMatrix*mv;}',
+  fragmentShader:'uniform vec3 uC;void main(){gl_FragColor=vec4(uC,1.);}'}));om.userData.party=1;
+ if(!T3.shmat){const cv=document.createElement('canvas');cv.width=cv.height=64;const g=cv.getContext('2d'),gr=g.createRadialGradient(32,32,0,32,32,32);gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(.55,'rgba(255,255,255,.55)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.fillRect(0,0,64,64);
+  T3.shmat=new THREE.MeshBasicMaterial({color:0x000000,map:new THREE.CanvasTexture(cv),transparent:true,opacity:.62,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});T3.shmat.userData.party=1}
+ const setCol=()=>{mat.color.set(party.color);om.uniforms.uC.value.set(party.color).multiplyScalar(.36);T3.pcol=party.color};setCol();T3.pset=setCol;
  const n=party.n,camp=party.camp;T3.pkey=n+'|'+camp;
- const M=(geo,x,y,z,m=mat)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;return o};
- const B=(w,h,d)=>new THREE.BoxGeometry(w,h,d),C=(a,b,h,s=7)=>new THREE.CylinderGeometry(a,b,h,s);
- const banner=(h)=>{const g=new THREE.Group(),pole=M(C(.009,.009,1,5).translate(0,.5,0),0,0,0),fl=M(B(.15,.085,.01),.075,0,0);pole.scale.y=h;fl.position.y=h-.05;g.add(pole,fl);g.userData={pole,fl};return g};
+ const M=(geo,x,y,z,m=mat,ol=m===mat)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;if(ol){const e=new THREE.Mesh(geo,om);o.add(e)}return o};
+ const B=(w,h,d)=>new THREE.BoxGeometry(w,h,d),C=(a,b,h,s=10)=>new THREE.CylinderGeometry(a,b,h,s),K=(r,l)=>new THREE.CapsuleGeometry(r,l,4,12),Sp=r=>new THREE.SphereGeometry(r,18,12);
+ const banner=(h)=>{const g=new THREE.Group(),pole=M(C(.009,.009,1,8).translate(0,.5,0),0,0,0),fl=M(new THREE.PlaneGeometry(.15,.085).translate(.075,0,0),0,0,0,mat,false);pole.scale.y=h;fl.position.y=h-.05;g.add(pole,fl);g.userData={pole,fl};return g};
+ const rot=(o,x,y,z,s)=>{o.rotation.set(x,y,z);if(s)o.scale.set(...s);return o};
  const figs=[];
  for(let i=0;i<n;i++){
   const f=new THREE.Group(),b=new THREE.Group();f.add(b);
-  if(camp){b.add(M(B(.075,.04,.13),0,.02,.05),M(C(.05,.058,.13),0,.105,0),M(new THREE.SphereGeometry(.043,10,8),0,.215,0))}
+  const sh=new THREE.Mesh(new THREE.CircleGeometry(.1,20).rotateX(-Math.PI/2),T3.shmat);sh.position.y=.004;sh.renderOrder=1;f.add(sh);f.userData.sh=sh;
+  if(camp){b.add(rot(M(K(.05,.06),0,.12,0),0,0,0,[1,1,.8]),M(Sp(.046),0,.255,0),
+    rot(M(K(.021,.07),-.025,.026,.05),Math.PI/2,0,0),rot(M(K(.021,.07),.025,.026,.05),Math.PI/2,0,0),
+    rot(M(K(.016,.07),-.058,.13,.035),-.75,0,.15),rot(M(K(.016,.07),.058,.13,.035),-.75,0,-.15))}
   else{
-   b.add(M(B(.034,.13,.045),-.024,.065,0),M(B(.034,.13,.045),.024,.065,0),M(C(.062,.05,.15),0,.2,0),M(new THREE.SphereGeometry(.045,10,8),0,.32,0));
-   if(i===0){const s=banner(.5);s.position.set(.075,0,0);b.add(s)}
-   else if(i===1){b.add(M(C(.007,.007,.44,5),.075,.22,0),M(new THREE.ConeGeometry(.018,.05,5),.075,.465,0))}
-   else if(i===2){const s=M(C(.075,.075,.016,10),-.07,.19,.02);s.rotation.z=Math.PI/2;s.scale.set(1,1,1.15);b.add(s)}
-   else if(i===3){b.add(M(B(.014,.15,.008),.075,.22,.03),M(B(.05,.012,.012),.075,.15,.03))}
-   else{const w=M(new THREE.TorusGeometry(.11,.007,4,12,Math.PI),-.06,.2,0);w.rotation.z=Math.PI/2;b.add(w)}
+   b.add(M(K(.021,.085),-.024,.063,0),M(K(.021,.085),.024,.063,0),rot(M(K(.05,.07),0,.2,0),0,0,0,[1,1,.8]),
+    rot(M(K(.016,.095),-.066,.195,0),0,0,-.13),rot(M(K(.016,.095),.066,.195,0),0,0,.13),M(Sp(.046),0,.33,0));
+   if(i===0){const s=banner(.52);s.position.set(.088,0,0);b.add(s)}
+   else if(i===1){b.add(M(C(.008,.008,.46,8),.088,.23,0),M(new THREE.ConeGeometry(.02,.055,10),.088,.488,0))}
+   else if(i===2){b.add(rot(M(Sp(.078),-.088,.19,.01),0,0,0,[.3,1,.95]))}
+   else if(i===3){b.add(rot(M(K(.011,.13),.088,.25,.03),0,0,0,[1,1,.45]),rot(M(K(.008,.05),.088,.17,.03),0,0,Math.PI/2))}
+   else{b.add(rot(M(new THREE.TorusGeometry(.11,.008,8,20,Math.PI),-.08,.2,0),0,0,Math.PI/2))}
   }
   f.userData.b=b;P.add(f);figs.push(f);
  }
@@ -1311,7 +1325,7 @@ function buildParty3(){
 function party3(t,now){
  if(!animParty)t=0;
  const P=T3.party;if(!party.k||!inb(...pk(party.k))){P.visible=false;return}
- P.visible=true;if(T3.pkey!==party.n+'|'+party.camp)buildParty3();if(T3.pcol!==party.color){T3.pmat.color.set(party.color);T3.pcol=party.color}
+ P.visible=true;if(T3.pkey!==party.n+'|'+party.camp)buildParty3();if(T3.pcol!==party.color)T3.pset()
  trackParty(now);
  const{figs,fire,std,tall}=T3.pf,n=party.n,camp=party.camp,p=marchP(now),mv=p<1;if(!mv)pm.from='';
  const gh=k=>T3.hgt[k]??.5,[x1,z1]=P3(...pk(party.k));let x=x1,z=z1,y=gh(party.k);
@@ -1322,10 +1336,11 @@ function party3(t,now){
  const face=camp?0:pm.dir;
  figs.forEach((f,i)=>{const[ox,oy]=pSlot(i,n,camp),b=f.userData.b,ph=i*1.7;f.position.set(ox,0,oy);
   f.rotation.y=camp?Math.atan2(-ox,.1-oy):face;b.position.y=0;b.rotation.set(0,0,0);
-  if(!animParty)return;
+  if(!animParty){f.userData.sh.scale.setScalar(1);return}
   if(mv){const s=t*8.5+i*1.3;b.position.y=Math.abs(Math.sin(s))*.035;b.rotation.x=.12;b.rotation.z=Math.sin(s)*.06}
   else if(camp){b.position.y=(.5+.5*Math.sin(t*1.5+ph))*.004;b.rotation.x=Math.sin(t*1.5+ph)*.04}
-  else{const s=t*2.3+ph;b.position.y=(.5+.5*Math.sin(s))*.008;b.rotation.y=Math.sin(t*.6+ph)*.12;b.rotation.z=Math.sin(s)*.02}});
+  else{const s=t*2.3+ph;b.position.y=(.5+.5*Math.sin(s))*.008;b.rotation.y=Math.sin(t*.6+ph)*.12;b.rotation.z=Math.sin(s)*.02}
+  f.userData.sh.scale.setScalar(1-b.position.y*5)});
  const sway=animParty?Math.sin(t*1.4)*.25:0;
  for(const s of [std,tall,figs[0]?.userData.b.children.find(c=>c.userData.fl)])if(s)s.userData.fl.rotation.y=-.3+sway;
  if(fire&&animParty){const u=fire.userData,k=1+.15*Math.sin(t*9)+.08*Math.sin(t*13.7);u.f1.scale.set(1+.06*Math.sin(t*11),k,1+.06*Math.sin(t*11));u.f2.scale.y=1+.2*Math.sin(t*12.3+1);u.gl.material.opacity=.24+.07*Math.sin(t*7.3)}
