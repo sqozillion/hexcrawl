@@ -147,7 +147,6 @@ dialog h2{font:700 28px/1.1 'Alegreya SC',serif;margin:0 0 6px}
  <symbol id="u-ruins" viewBox="-10 -10 20 20"><circle r="9.2" fill="#fbfaf5" stroke="#26302b" stroke-width="1.3"/><path fill="#6f675d" d="M-6 6V-3h2.4v9zM-1.2 6V-6h2.4v4L.4 0l.8 1.5V6zM3.6 6V2h2.4v4z"/></symbol>
  <symbol id="u-shrine" viewBox="-10 -10 20 20"><circle r="9.2" fill="#fbfaf5" stroke="#26302b" stroke-width="1.3"/><path fill="#26302b" d="M-7-3h14L5-5.5h-10zM-5-1.5h1.8V6H-5zM3.2-1.5H5V6H3.2zM-6.5 6h13v1.2h-13z"/></symbol>
  <symbol id="u-poi" viewBox="-10 -10 20 20"><circle r="9.2" fill="#fbfaf5" stroke="#26302b" stroke-width="1.3"/><path fill="#d9472b" d="M0-6.5l1.9 4.2 4.6.5-3.4 3.1 1 4.5L0 3.5l-4.1 2.3 1-4.5-3.4-3.1 4.6-.5z"/></symbol>
- <symbol id="party" viewBox="-12 -24 24 26"><path d="M0 2C-2-4-9-8-9-14a9 9 0 0118 0C9-8 2-4 0 2z" fill="#d9472b" stroke="#fff" stroke-width="2"/><circle cy="-14" r="3.6" fill="#fff"/></symbol>
 </defs>
 </svg>
 
@@ -228,9 +227,11 @@ const EDGEF={w:'Walls',rv:'Rivers',rd:'Roads'};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const r1=v=>Math.round(v*10)/10;
-let cfg=structuredClone(DEF),H={},party={k:'',trail:[]},db=null,isGM=false,preview=false,local=false,ready=false;
+const PDEF={k:'',trail:[],color:'#d9472b',n:4,camp:false};
+let cfg=structuredClone(DEF),H={},party={...PDEF},db=null,isGM=false,preview=false,local=false,ready=false;
 let tool='select',brush={t:'forest',o:'',s:'e',up:'city',rg:'',road:'add'},sel=null,S=32,showFog=true,showIds=true,autoReveal=true,emptyClosed=false;
-try{const p=JSON.parse(localStorage.getItem('hexcrawl-view')||'{}');if(p.S)S=Math.min(64,Math.max(14,+p.S)||32);if(p.ids===false)showIds=false}catch{}
+let animParty=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+try{const p=JSON.parse(localStorage.getItem('hexcrawl-view')||'{}');if(p.S)S=Math.min(64,Math.max(14,+p.S)||32);if(p.ids===false)showIds=false;if(typeof p.anim==='boolean')animParty=p.anim}catch{}
 const undo=[];let cur=null,txtSnap=null;
 const dirty=new Set(),writing=new Set(),lastPub={};let inflight=0,saveT=0,cfgDirty=false,cfgBusy=false,partyDirty=false,partyBusy=false,errMsg='';
 
@@ -248,7 +249,7 @@ function cleanHex(d){
  const sides=a=>Array.isArray(a)?[...new Set(a.filter(i=>Number.isInteger(i)&&i>=0&&i<6))].sort():[];
  return {t:TC[d.t]?d.t:'none',o:str(d.o,24),s:SN[d.s]?d.s:'u',up:Array.isArray(d.up)?UPS.map(u=>u[0]).filter(u=>d.up.includes(u)):[],w:sides(d.w),rv:sides(d.rv),rd:sides(d.rd),n:str(d.n,60),rg:str(d.rg,24),pn:str(d.pn,5000),gn:str(d.gn,5000)};
 }
-function cleanParty(p){const k=typeof p?.k==='string'&&/^\d+_\d+$/.test(p.k)?p.k:'';return {k,trail:Array.isArray(p?.trail)?p.trail.filter(t=>typeof t==='string'&&/^\d+_\d+$/.test(t)).slice(-40):[]}}
+function cleanParty(p){const k=typeof p?.k==='string'&&/^\d+_\d+$/.test(p.k)?p.k:'';return {k,trail:Array.isArray(p?.trail)?p.trail.filter(t=>typeof t==='string'&&/^\d+_\d+$/.test(t)).slice(-40):[],color:/^#[0-9a-f]{6}$/i.test(p?.color)?p.color.toLowerCase():PDEF.color,n:nclamp(p?.n,3,5,PDEF.n),camp:k?p?.camp===true:false}}
 function redact(g){if(!g||g.s==='u')return null;const far=g.s==='v',p={t:g.t,o:g.o,s:g.s,up:far?[]:g.up,w:far?[]:g.w,rv:g.rv,rd:g.rd,n:g.n,rg:g.rg};p.pn=g.pn;return p}
 const gmView=()=>isGM&&!preview;
 function view(k){if(gmView())return H[k]||BLANK;if(isGM)return redact(H[k]);const d=H[k];return !d?null:d.s==='v'&&(d.up.length||d.w.length)?{...d,up:[],w:[]}:d}
@@ -274,6 +275,83 @@ function drawPings(){
  el.innerHTML=mode3?'':pings.map(p=>{const[x,y]=ctr(...pk(p.k)),c=p.gm?'#f2c14e':'#ffffff',e=((now-p.t0)/1000).toFixed(2),r=r1(S*.95);
   return `<circle cx="${r1(x)}" cy="${r1(y)}" r="${r}" stroke="${c}" style="animation-delay:-${e}s"/><circle cx="${r1(x)}" cy="${r1(y)}" r="${r}" stroke="${c}" style="animation-delay:-${(+e+.43).toFixed(2)}s"/><circle cx="${r1(x)}" cy="${r1(y)}" r="${r}" stroke="${c}" style="animation-delay:-${(+e+.86).toFixed(2)}s"/><circle class="pc" cx="${r1(x)}" cy="${r1(y)}" r="${r1(Math.max(3,S*.12))}" fill="${c}" style="fill:${c}"/><text x="${r1(x)}" y="${r1(y-S*.3)}" fill="${c}">${p.gm?'GM':'Player'}</text>`}).join('');
  clearTimeout(pingT);if(pings.length)pingT=setTimeout(drawPings,Math.max(50,PING_MS-(now-Math.min(...pings.map(p=>p.t0)))+20));
+}
+
+/* ---------- party: a band of faceless warriors in the GM's colour ---------- */
+function setParty(o){party={...party,...o};partyDirty=true;queue();render();if(!sel&&!editing())renderInsp()}
+// formation slots in hex radii; figure 0 carries the banner and stands at the back
+const PFORM={3:[[0,-.06],[-.28,.14],[.28,.14]],4:[[0,-.1],[-.3,.08],[.3,.08],[0,.27]],5:[[0,-.12],[-.32,.05],[.32,.05],[-.16,.27],[.16,.27]]};
+const pSlot=(i,n,camp)=>{if(!camp)return PFORM[n][i];const a=-Math.PI/2+(i+.3)*Math.PI*2/n;return[Math.cos(a)*.36,.1+Math.sin(a)*.24]};
+const shadeHex=(h,f)=>{const n=parseInt(h.slice(1),16),q=v=>Math.round(v*f).toString(16).padStart(2,'0');return '#'+q(n>>16)+q(n>>8&255)+q(n&255)};
+// one shared march: when the party's hex changes, the band walks from the old hex to the new one
+const pm={k:'',from:'',t0:0,dur:0,face:1,dir:0};
+function trackParty(now){
+ if(party.k===pm.k)return;
+ const a=pm.k,b=party.k;pm.k=b;pm.from='';
+ if(!a||!b||!inb(...pk(a))||!inb(...pk(b)))return;
+ const[x0,y0]=P3h(a),[x1,y1]=P3h(b),d=Math.hypot(x1-x0,y1-y0)/1.732;
+ if(Math.abs(x1-x0)>.01)pm.face=x1>x0?1:-1;pm.dir=Math.atan2(x1-x0,y1-y0);
+ if(!animParty||d>12)return;
+ pm.from=a;pm.t0=now;pm.dur=Math.min(2600,Math.max(900,700+d*500));
+}
+const P3h=k=>{const[c,r]=pk(k);return[c*1.5,R3*(r+.5)+(c&1?R3/2:0)]};
+const marchP=now=>pm.from?Math.min(1,(now-pm.t0)/pm.dur):1;
+const easeIO=p=>p<.5?2*p*p:1-2*(1-p)**2;
+// figure shapes, 24 units tall, feet at 0, facing right
+const PF={
+ head:'M-3.3-19.4a3.3 3.3 0 1 0 6.6 0a3.3 3.3 0 1 0-6.6 0Z',
+ body:'M-3.3 0L-2.7-7L-4.6-7.6L-4.8-13.8Q-4.6-15.9-2.4-15.9H2.4Q4.6-15.9 4.8-13.8L4.6-7.6L2.7-7L3.3 0H.95L0-6L-.95 0Z',
+ seat:'M-4.6-.2L-4.8-7.8Q-4.6-9.9-2.4-9.9H2.4Q4.6-9.9 4.8-7.8L4.6-3.4H8.6Q9.4-3.4 9.4-1.7Q9.4 0 8.6 0H-3.8Q-4.6 0-4.6-.2Z',
+ gear:['M5.2-31h1.3V0H5.2ZM6.5-31L14.5-27.6L6.5-24.2Z',
+  'M5.4-28h1.1V0H5.4ZM5.95-31.5L7.4-27.6H4.5Z',
+  'M-8.6-10.4a4.1 4.8 0 1 0 8.2 0a4.1 4.8 0 1 0-8.2 0Z',
+  'M5.5-6.6H6.8V-19L6.15-20.8L5.5-19ZM3.9-7.8H8.4V-6.6H3.9Z',
+  'M-5.6-23Q-12-12.5-5.6-2H-6.8Q-10.6-12.5-6.8-23Z']
+};
+function figSVG(i,camp){
+ if(camp)return `<path d="${PF.seat}"/><path d="${PF.head}" transform="translate(0,6)"/>`;
+ return `<path d="${PF.gear[i]}"/><path d="${PF.body}"/><path d="${PF.head}"/>`;
+}
+const figH=()=>Math.max(11,S*.46);
+function partySVG(){
+ const n=party.n,camp=party.camp,col=party.color,dk=shadeHex(col,.42);
+ const order=[...Array(n).keys()].sort((a,b)=>pSlot(a,n,camp)[1]-pSlot(b,n,camp)[1]);
+ let sh='',f='';
+ for(const i of order){sh+=`<ellipse data-i="${i}" rx="${r1(S*.1)}" ry="${r1(S*.04)}"/>`;f+=`<g data-i="${i}">${figSVG(i,camp)}</g>`}
+ let fire='';
+ if(camp){const z=figH()/24;
+  fire=`<g id="pfire"><circle r="${r1(S*.3)}" fill="url(#pglow)"/><g transform="scale(${r1(z*100)/100})"><path d="M-5 1.5L5-1.5M-5-1.5L5 1.5" stroke="#5a3a20" stroke-width="2.2" stroke-linecap="round"/><g class="fl"><path d="M0-12Q4.5-6 3.6-1.5Q2.6 1 0 1Q-2.6 1-3.6-1.5Q-4.5-6 0-12Z" fill="#f08a24"/><path d="M0-7Q2.3-3.6 1.8-1Q1.2.6 0 .6Q-1.2.6-1.8-1Q-2.3-3.6 0-7Z" fill="#ffd45a"/></g></g></g>`;
+  const[bx,by]=[-.36,-.12];f=`<g id="pstd" transform="translate(${r1(bx*S)},${r1(by*S)}) scale(${r1(z*100)/100})"><path d="${PF.gear[0]}"/></g>`+f}
+ return `<defs><radialGradient id="pglow"><stop offset="0" stop-color="#ffb347" stop-opacity=".55"/><stop offset="1" stop-color="#ffb347" stop-opacity="0"/></radialGradient></defs><g id="pfig"><g class="psh" fill="rgba(0,0,0,.28)">${sh}</g>${camp?fire:''}<g class="pfs" fill="${col}" stroke="${dk}" stroke-width="1.1" stroke-linejoin="round">${f}</g></g>`;
+}
+function pose2(now){
+ const g=document.getElementById('pfig');if(!g||!party.k)return false;
+ trackParty(now);
+ const n=party.n,camp=party.camp,p=marchP(now),mv=p<1,t=animParty?now/1000:0,z=figH()/24;
+ let[x,y]=ctr(...pk(party.k));
+ if(mv){const[a,b]=ctr(...pk(pm.from)),e=easeIO(p);x=a+(x-a)*e;y=b+(y-b)*e}else pm.from='';
+ g.setAttribute('transform',`translate(${r1(x)},${r1(y)})`);
+ const sh=g.querySelectorAll('.psh ellipse'),fs=g.querySelectorAll('.pfs>g[data-i]');
+ fs.forEach((f,j)=>{const i=+f.dataset.i,[ox,oy]=pSlot(i,n,camp),ph=i*1.7;
+  let bob=0,rot=0,sq=1,face=camp?(ox>.02?-1:1):pm.face;
+  if(animParty){
+   if(mv){const s=t*8.5+i*1.3;bob=-Math.abs(Math.sin(s))*2.4;rot=Math.sin(s)*5}
+   else if(camp){bob=-(.5+.5*Math.sin(t*1.5+ph))*.35}
+   else{const s=t*2.3+ph;bob=-(.5+.5*Math.sin(s))*.7;sq=1+.02*Math.sin(s+1.2);rot=Math.sin(t*.6+ph)*1.5}}
+  const X=r1(ox*S),Y=r1(oy*S);
+  f.setAttribute('transform',`translate(${X},${Y}) scale(${(face*z).toFixed(3)},${(z*sq).toFixed(3)}) translate(0,${bob.toFixed(2)}) rotate(${rot.toFixed(1)})`);
+  const e=sh[j];if(e){e.setAttribute('cx',X);e.setAttribute('cy',Y);const k=1+bob*.04;e.setAttribute('transform',`translate(${X},${Y}) scale(${k.toFixed(3)}) translate(${-X},${-Y})`)}
+ });
+ const fl=g.querySelector('#pfire .fl');if(fl&&animParty){const k=1+.12*Math.sin(t*9)+.07*Math.sin(t*13.7);fl.setAttribute('transform',`scale(${(1+.05*Math.sin(t*11)).toFixed(3)},${k.toFixed(3)})`);g.querySelector('#pfire>circle').setAttribute('opacity',(.8+.2*Math.sin(t*7.3)).toFixed(2))}
+ const st=g.querySelector('#pstd');if(st&&animParty){const b=st.getAttribute('transform').replace(/ skewY\([^)]*\)/,'');st.setAttribute('transform',b+` skewY(${(Math.sin(t*1.4)*3).toFixed(1)})`)}
+ return animParty||mv;
+}
+let raf2=0;
+function loop2(){raf2=0;if(mode3||!party.k)return;if(pose2(performance.now()))raf2=requestAnimationFrame(loop2)}
+function kick2(){if(!raf2&&!mode3&&party.k)raf2=requestAnimationFrame(loop2)}
+function partyIcon(){
+ const col=party.color,dk=shadeHex(col,.42),f=(x,i,k)=>`<g transform="translate(${x},24) scale(${k})" fill="${col}" stroke="${dk}" stroke-width="1.3" stroke-linejoin="round">${figSVG(i,false)}</g>`;
+ return `<svg width="26" height="22" viewBox="-14 -4 30 30" aria-hidden="true">${f(0,0,.82)}${f(-7,2,.72)}${f(7,1,.72)}</svg>`;
 }
 
 /* ---------- geometry ---------- */
@@ -322,11 +400,12 @@ function draw(){
  let rl='';for(const id in rsum){const R=rsum[id],g=reg(id);if(g&&g.name&&S>=16)rl+=`<text class="rg" x="${r1(R.x/R.n)}" y="${r1(R.y/R.n)}" font-size="${r1(Math.max(13,S*(R.n>6?.5:.36)))}">${esc(g.name)}</text>`}
  let pt='';
  const tr=party.trail.filter(k=>{const[c,r]=pk(k);return inb(c,r)});
- if(tr.length>1)pt+=`<polyline points="${tr.map(k=>ctr(...pk(k)).map(r1).join(',')).join(' ')}" fill="none" stroke="#d9472b" stroke-width="${r1(Math.max(2,S*.08))}" stroke-dasharray="${r1(S*.12)} ${r1(S*.16)}" stroke-linecap="round" opacity=".85"/>`;
- if(party.k){const[c,r]=pk(party.k);if(inb(c,r)){const[x,y]=ctr(c,r),z=Math.max(22,S*.9);pt+=`<use href="#party" x="${r1(x-z/2)}" y="${r1(y-z*.92)}" width="${r1(z)}" height="${r1(z*26/24)}"/>`}}
+ if(tr.length>1)pt+=`<polyline points="${tr.map(k=>ctr(...pk(k)).map(r1).join(',')).join(' ')}" fill="none" stroke="${party.color}" stroke-width="${r1(Math.max(2,S*.08))}" stroke-dasharray="${r1(S*.12)} ${r1(S*.16)}" stroke-linecap="round" opacity=".85"/>`;
+ if(party.k&&inb(...pk(party.k)))pt+=partySVG();
  let sl='';if(sel){const[c,r]=pk(sel);if(inb(c,r)){const[x,y]=ctr(c,r);sl=`<polygon class="sel" points="${poly(x,y,.93)}"/>`}}
  const bw=r1(Math.max(2.5,S*.11)),ww=r1(Math.max(3,S*.17));
  svg.innerHTML=`<g>${a}</g><g class="np" opacity=".3">${tint}</g><g class="np">${fog}</g><g class="np" stroke="rgba(20,24,22,.7)" stroke-width="${r1(Math.max(1.5,S*.05))}" stroke-dasharray="${r1(S*.18)} ${r1(S*.12)}">${rgl}</g><g class="np" stroke-width="${bw}" stroke-linecap="round">${bor}</g><g class="np" stroke="#2f78c4" stroke-width="${r1(Math.max(3,S*.15))}" stroke-linecap="round">${riv}</g><g class="np" stroke="#9fd0f5" stroke-width="${r1(Math.max(1,S*.04))}" stroke-linecap="round">${riv}</g><g class="np" stroke="#f3e9d2" stroke-width="${r1(Math.max(3.5,S*.15))}" stroke-linecap="round">${rod}</g><g class="np" stroke="#8a6236" stroke-width="${r1(Math.max(2,S*.09))}" stroke-linecap="round">${rod}</g><g class="np" stroke="#2b2522" stroke-width="${ww}" stroke-linecap="round">${wal}</g><g class="np" stroke="#b3aa9c" stroke-width="${r1(ww*.4)}" stroke-dasharray="${r1(S*.1)} ${r1(S*.08)}">${wal}</g><g class="np">${ic}</g><g class="np">${lab}${rl}</g><g class="np">${pt}${sl}</g>`;
+ pose2(performance.now());kick2();
  $('#empty').hidden=mode3||!(gmView()&&ready&&!emptyClosed&&!Object.keys(H).length);
  if(typeof sched3==='function')sched3();
  drawPings();
@@ -345,7 +424,7 @@ function sideTo(a,b){const[c,r]=pk(a);for(let i=0;i<6;i++)if(nbk(c,r,i)===b)retu
 function moveParty(k){
  if(party.k===k)return;
  const trail=[...party.trail];if(!trail.length&&party.k)trail.push(party.k);trail.push(k);
- party={k,trail:trail.slice(-40)};partyDirty=true;queue();
+ party={...party,k,trail:trail.slice(-40),camp:false};partyDirty=true;queue();
  if(autoReveal){begin();patch(k,{s:'e'});const[c,r]=pk(k);for(let i=0;i<6;i++){const n=nbk(c,r,i);if(n&&(H[n]||BLANK).s==='u')patch(n,{s:'v'})}end()}
  render();
 }
@@ -392,7 +471,7 @@ function renderTools(){
   h+=`<div class="row" style="margin-top:12px"><button class="btn" id="undo">Undo</button></div>`;
  }
  h+=`<h3>View</h3><div class="seg" style="margin-bottom:8px"><button class="btn${mode3?'':' on'}" id="m2d" aria-pressed="${!mode3}">2D map</button><button class="btn${mode3?' on':''}" id="m3d" aria-pressed="${mode3}">3D view</button></div>${mode3?'<p class="hint" style="margin:0 0 8px">Drag to rotate. Right-drag or Shift-drag to pan. Scroll or pinch to zoom. Click a hex for details. Paint in the 2D map.</p><label class="f" for="look3" style="margin-top:0">Look</label><select id="look3" style="margin-bottom:6px"><option value="tiles"'+(style3==='tiles'?' selected':'')+'>Hex tiles</option><option value="terrain"'+(style3==='terrain'?' selected':'')+'>Painted terrain</option><option value="simple"'+(style3==='simple'?' selected':'')+'>Simple shapes (fastest)</option></select>':''}<label class="f" for="zoom" style="margin-top:0">Zoom</label><input type="range" id="zoom" min="14" max="64" value="${S}">
- <label class="ck"><input type="checkbox" id="ids"${showIds?' checked':''}>Hex IDs</label>`;
+ <label class="ck"><input type="checkbox" id="ids"${showIds?' checked':''}>Hex IDs</label><label class="ck"><input type="checkbox" id="panim"${animParty?' checked':''}>Animate the party</label>`;
  if(gmView())h+=`<label class="ck"><input type="checkbox" id="fogt"${showFog?' checked':''}>Shade unexplored hexes</label>`;
  h+=`<h3>Find a hex</h3><input type="search" id="goto" placeholder="Type an ID, e.g. C4" autocomplete="off"><p class="hint" id="gomsg"></p>`;
  h+=`<div id="counts"></div>`;
@@ -410,7 +489,7 @@ function brushHTML(){
   case 'wall':return `<p class="hint">Click near the edge of a hex to build or remove a wall on that edge. Walls sit between two hexes.</p>`;
   case 'river':return `<p class="hint">Click near the edge of a hex to add or remove a river along that edge. Rivers run between hexes.</p>`;
   case 'road':return `<h3>Roads</h3><div class="list">${B(brush.road==='add','data-b="road" data-v="add"','Build road')}${B(brush.road==='erase','data-b="road" data-v="erase"','Erase road')}</div><p class="hint">Drag from hex to hex. Roads run through hex centres and join each hex you pass to the next.</p>`;
-  case 'party':return `<p class="hint">Click a hex to move the party there. The dotted line shows the route taken.</p><label class="ck"><input type="checkbox" id="autorev"${autoReveal?' checked':''}>Moving explores the hex and reveals its neighbours</label><div class="row" style="margin-top:6px"><button class="btn" id="ptrail">Clear route</button><button class="btn" id="phide">Remove token</button></div>`;
+  case 'party':return `<p class="hint">Click a hex to move the party there. The dotted line shows the route taken.</p><div style="display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;margin:8px 0"><label for="pcol">Party colour</label><input type="color" id="pcol" value="${party.color}" style="width:100%;height:36px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--bg)"><label for="pnum">Figures</label><select id="pnum">${[3,4,5].map(n=>`<option${party.n===n?' selected':''}>${n}</option>`).join('')}</select></div><div class="row" style="margin-bottom:6px"><button class="btn${party.camp?' on':''}" id="pcamp" aria-pressed="${party.camp}"${party.k?'':' disabled'}>${party.camp?'Break camp':'Make camp'}</button></div><label class="ck"><input type="checkbox" id="autorev"${autoReveal?' checked':''}>Moving explores the hex and reveals its neighbours</label><div class="row" style="margin-top:6px"><button class="btn" id="ptrail">Clear route</button><button class="btn" id="phide">Remove token</button></div>`;
  }
  return '';
 }
@@ -431,8 +510,9 @@ $('#tools').addEventListener('click',e=>{
  if(b.id==='undo')doUndo();
  if(b.id==='m2d'&&mode3)set3D(false);
  if(b.id==='m3d'&&!mode3)set3D(true);
- if(b.id==='ptrail'){party={k:party.k,trail:[]};partyDirty=true;queue();render()}
- if(b.id==='phide'){party={k:'',trail:[]};partyDirty=true;queue();render()}
+ if(b.id==='ptrail')setParty({trail:[]});
+ if(b.id==='pcamp'){setParty({camp:!party.camp});$('#brush').innerHTML=brushHTML();renderInsp()}
+ if(b.id==='phide')setParty({k:'',trail:[],camp:false});
 });
 $('#tools').addEventListener('input',e=>{
  const t=e.target;
@@ -440,11 +520,14 @@ $('#tools').addEventListener('input',e=>{
  if(t.id==='ids'){showIds=t.checked;render();remember()}
  if(t.id==='fogt'){showFog=t.checked;render()}
  if(t.id==='autorev')autoReveal=t.checked;
+ if(t.id==='pcol'&&/^#[0-9a-f]{6}$/i.test(t.value))setParty({color:t.value.toLowerCase()});
+ if(t.id==='pnum')setParty({n:+t.value});
+ if(t.id==='panim'){animParty=t.checked;remember();render()}
  if(t.id==='look3'){style3=t.value;try{localStorage.setItem('hexcrawl-look',style3)}catch{}sched3()}
 });
 $('#tools').addEventListener('change',e=>{if(e.target.id==='goto')goTo(e.target.value)});
 $('#tools').addEventListener('keydown',e=>{if(e.target.id==='goto'&&e.key==='Enter')goTo(e.target.value)});
-function remember(){try{localStorage.setItem('hexcrawl-view',JSON.stringify({S,ids:showIds}))}catch{}}
+function remember(){try{localStorage.setItem('hexcrawl-view',JSON.stringify({S,ids:showIds,anim:animParty}))}catch{}}
 let centred=false;function centreParty(){if(centred||!party.k)return;const[c,r]=pk(party.k);if(!inb(c,r))return;centred=true;const[x,y]=ctr(c,r),w=$('#wrap');requestAnimationFrame(()=>w.scrollTo({left:x+18-w.clientWidth/2,top:y+18-w.clientHeight/2}))}
 function goTo(v){
  v=String(v).trim().toUpperCase();const m=$('#gomsg');if(!v){m.textContent='';return}
@@ -490,7 +573,7 @@ function renderInsp(){
  if(!sel){
   const any=Object.keys(H).length;
   el.innerHTML=`<h3>Hex details</h3><p class="mute">${gmView()?'Choose a hex to edit it, or pick a brush and paint across the map.':(!isGM&&!any?'The GM has not revealed any of the map yet.':'Tap a hex to see what the party knows about it.')}</p>
-  <h3>Key</h3><div class="leg"><div><svg width="22" height="20" viewBox="-11 -10 22 20"><polygon points="${hexPts(9)}" fill="#a5c973" stroke="rgba(0,0,0,.3)"/></svg>Explored</div><div><svg width="22" height="20" viewBox="-11 -10 22 20"><polygon points="${hexPts(9)}" fill="${greyHex('#a5c973')}" stroke="rgba(0,0,0,.3)"/><polygon points="${hexPts(9)}" fill="url(#hv)"/></svg>Visible, seen from afar</div><div><svg width="22" height="20" viewBox="-11 -10 22 20"><polygon points="${hexPts(9)}" class="fogp" style="fill:var(--fog)"/></svg>Unexplored</div><div><svg width="22" height="22" viewBox="0 0 24 26"><use href="#party" width="24" height="26"/></svg>The party</div></div>`;
+  <h3>Key</h3><div class="leg"><div><svg width="22" height="20" viewBox="-11 -10 22 20"><polygon points="${hexPts(9)}" fill="#a5c973" stroke="rgba(0,0,0,.3)"/></svg>Explored</div><div><svg width="22" height="20" viewBox="-11 -10 22 20"><polygon points="${hexPts(9)}" fill="${greyHex('#a5c973')}" stroke="rgba(0,0,0,.3)"/><polygon points="${hexPts(9)}" fill="url(#hv)"/></svg>Visible, seen from afar</div><div><svg width="22" height="20" viewBox="-11 -10 22 20"><polygon points="${hexPts(9)}" class="fogp" style="fill:var(--fog)"/></svg>Unexplored</div><div>${partyIcon()}The party</div></div>`;
   return;
  }
  const[c,r]=pk(sel),id=label(c,r);
@@ -506,7 +589,7 @@ function renderInsp(){
   <span class="f">Exploration</span><div class="seg" id="i-s">${STATES.map(s=>`<button class="btn${g.s===s[0]?' on':''}" data-v="${s[0]}" aria-pressed="${g.s===s[0]}">${s[1]}</button>`).join('')}</div>
   <span class="f">Upgrades and landmarks</span><div class="chips" id="i-up">${UPS.map(u=>`<button class="btn chip${g.up.includes(u[0])?' on':''}" data-v="${u[0]}" aria-pressed="${g.up.includes(u[0])}"><svg class="ico"><use href="#u-${u[0]}"/></svg>${u[1]}</button>`).join('')}</div>
   <span class="f">Edges (click an edge to toggle)</span><div class="pick3"><div><span class="mute">Walls</span>${wallPicker(g.w,'w')}</div><div><span class="mute">Rivers</span>${wallPicker(g.rv,'rv')}</div><div><span class="mute">Roads</span>${wallPicker(g.rd,'rd')}</div></div>
-  <div class="row" style="margin-top:8px"><button class="btn" id="i-party">${party.k===sel?'The party is here':'Move party here'}</button></div>
+  <div class="row" style="margin-top:8px"><button class="btn" id="i-party">${party.k===sel?'The party is here':'Move party here'}</button>${party.k===sel?`<button class="btn${party.camp?' on':''}" id="i-camp" aria-pressed="${party.camp}">${party.camp?'Break camp':'Make camp'}</button>`:''}</div>
   <label class="f" for="i-pn">Player notes, shown once visible</label><textarea id="i-pn" placeholder="What the party has learned here">${esc(g.pn)}</textarea>
   <label class="f" for="i-gn">GM notes, never shown to players</label><textarea id="i-gn" class="gm" placeholder="Secrets, encounters, hooks">${esc(g.gn)}</textarea>`;
  }else{
@@ -517,7 +600,7 @@ function renderInsp(){
    <dt>Terrain</dt><dd><span class="dot" style="background:${TC[d.t].col}"></span> ${TC[d.t].name}</dd>
    <dt>Owner</dt><dd>${f?`<span class="dot" style="background:${f.color}"></span> ${esc(f.name)}`:'Neutral'}</dd>
    ${g?`<dt>Region</dt><dd>${esc(g.name)}</dd>`:''}
-   <dt>Status</dt><dd>${SN[d.s]}${party.k===sel?', the party is here':''}</dd>
+   <dt>Status</dt><dd>${SN[d.s]}${party.k===sel?(party.camp?', the party is camped here':', the party is here'):''}</dd>
    ${d.up.length?`<dt>Landmarks</dt><dd>${d.up.map(u=>UN[u]).join(', ')}</dd>`:''}
    ${d.w.length?`<dt>Walls</dt><dd>${d.w.map(i=>SIDES[i]).join(', ')} edge${d.w.length>1?'s':''}</dd>`:''}
    ${d.rv.length?`<dt>Rivers</dt><dd>${d.rv.map(i=>SIDES[i]).join(', ')} edge${d.rv.length>1?'s':''}</dd>`:''}
@@ -532,6 +615,7 @@ I.addEventListener('click',e=>{
  const w=e.target.closest('line.h');if(w&&sel){begin();toggleEdge(w.closest('svg').dataset.f,sel,+w.dataset.i);end();renderInsp();return}
  const b=e.target.closest('button');if(!b||!sel)return;
  if(b.id==='i-party'){moveParty(sel);renderInsp();return}
+ if(b.id==='i-camp'){setParty({camp:!party.camp});renderInsp();if(tool==='party'&&$('#brush'))$('#brush').innerHTML=brushHTML();return}
  if(b.id==='ping'){sendPing(sel);return}
  if(b.parentElement.id==='i-s'){begin();patch(sel,{s:b.dataset.v});end();renderInsp()}
  if(b.parentElement.id==='i-up'){const s=new Set((H[sel]||BLANK).up);s.has(b.dataset.v)?s.delete(b.dataset.v):s.add(b.dataset.v);begin();patch(sel,{up:UPS.map(u=>u[0]).filter(u=>s.has(u))});end();renderInsp()}
@@ -654,11 +738,7 @@ function init3(){
  const fill=new THREE.DirectionalLight(0x9db3d6,.12);fill.position.set(1,.6,-.8);scene.add(fill);
  const world=new THREE.Group();scene.add(world);
  const party=new THREE.Group();
- const pm=new THREE.MeshStandardMaterial({color:0xd9472b,roughness:.5});
- const pin=new THREE.Mesh(new THREE.ConeGeometry(.22,.6,16),pm);pin.rotation.x=Math.PI;pin.position.y=.3;pin.castShadow=true;
- const head=new THREE.Mesh(new THREE.SphereGeometry(.24,20,14),pm);head.position.y=.72;head.castShadow=true;
- const dotm=new THREE.Mesh(new THREE.SphereGeometry(.1,12,8),new THREE.MeshStandardMaterial({color:0xffffff}));dotm.position.set(0,.74,.18);
- const pinG=new THREE.Group();pinG.add(pin,head,dotm);party.add(pinG);party.userData.pin=pinG;scene.add(party);
+ scene.add(party);
  const ring=new THREE.Mesh(new THREE.TorusGeometry(.93,.05,6,6),new THREE.MeshBasicMaterial({color:0xffffff}));ring.rotation.x=Math.PI/2;scene.add(ring);
  let post=null;try{const gl2=renderer.capabilities.isWebGL2,rt=new THREE.WebGLRenderTarget(4,4,{samples:gl2?4:0});
   const pm2=new THREE.ShaderMaterial({uniforms:{tD:{value:rt.texture}},depthTest:false,depthWrite:false,
@@ -1192,15 +1272,64 @@ function build3(){
  if(!T3.fitted){T3.fitted=true;T3.o.dist=big*1.15;T3.o.tx=0;T3.o.tz=0;if(party.k){const[c,r]=pk(party.k);if(inb(c,r)){const[x,z]=P3(c,r);T3.o.tx=x;T3.o.tz=z;T3.o.dist=Math.min(T3.o.dist,22)}}}
 }
 let raf3=0;const RM=matchMedia('(prefers-reduced-motion: reduce)');
-// party token: a KayKit camp on open ground, a tall standard above buildings and forests
-function partyKit(){
- if(T3.pk)return;T3.pk=1;
- Promise.all(['flag_red','sack','crate_A_small','barrel'].map(loadModel)).then(()=>{
-  const mk=(n,x,z,s,ry)=>{const g=new THREE.Group();for(const p of MD[n].parts){const m=new THREE.Mesh(p,p.userData.mat||MDmat);m.castShadow=m.receiveShadow=true;g.add(m)}g.position.set(x,0,z);g.scale.setScalar(s);g.rotation.y=ry;return g};
-  const camp=new THREE.Group();camp.add(mk('flag_red',0,0,3.4,-.5),mk('crate_A_small',.24,-.16,1.35,.35),mk('crate_A_small',.25,-.15,.95,1.1).translateY(.19),mk('sack',.2,.2,1.6,1.2),mk('barrel',-.24,.12,1.05,0),mk('sack',-.16,-.22,1.4,2.4));
-  const std=new THREE.Group(),fl=mk('flag_red',0,0,3.4,-.5),pole=new THREE.Mesh(new THREE.BoxGeometry(1,1,1).translate(0,.5,0),new THREE.MeshStandardMaterial({color:0x7b4a2c,roughness:.9}));pole.castShadow=true;pole.scale.set(.12,1,.12);pole.rotation.y=-.5;std.add(fl,pole);std.position.set(.42,0,.45);std.userData={fl,pole};
-  T3.party.add(camp,std);T3.party.userData.pin.visible=false;T3.camp=camp;T3.std=std;
- }).catch(()=>{})}
+// party token in 3D: the same band of faceless warriors, built from simple shapes in the party colour
+function buildParty3(){
+ const P=T3.party;for(const c of [...P.children]){P.remove(c);c.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material&&o.material!==T3.pmat)o.material.dispose()})}
+ const mat=T3.pmat||(T3.pmat=new THREE.MeshStandardMaterial({roughness:.7,flatShading:true}));mat.color.set(party.color);T3.pcol=party.color;
+ const n=party.n,camp=party.camp;T3.pkey=n+'|'+camp;
+ const M=(geo,x,y,z,m=mat)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;return o};
+ const B=(w,h,d)=>new THREE.BoxGeometry(w,h,d),C=(a,b,h,s=7)=>new THREE.CylinderGeometry(a,b,h,s);
+ const banner=(h)=>{const g=new THREE.Group(),pole=M(C(.009,.009,1,5).translate(0,.5,0),0,0,0),fl=M(B(.15,.085,.01),.075,0,0);pole.scale.y=h;fl.position.y=h-.05;g.add(pole,fl);g.userData={pole,fl};return g};
+ const figs=[];
+ for(let i=0;i<n;i++){
+  const f=new THREE.Group(),b=new THREE.Group();f.add(b);
+  if(camp){b.add(M(B(.075,.04,.13),0,.02,.05),M(C(.05,.058,.13),0,.105,0),M(new THREE.SphereGeometry(.043,10,8),0,.215,0))}
+  else{
+   b.add(M(B(.034,.13,.045),-.024,.065,0),M(B(.034,.13,.045),.024,.065,0),M(C(.062,.05,.15),0,.2,0),M(new THREE.SphereGeometry(.045,10,8),0,.32,0));
+   if(i===0){const s=banner(.5);s.position.set(.075,0,0);b.add(s)}
+   else if(i===1){b.add(M(C(.007,.007,.44,5),.075,.22,0),M(new THREE.ConeGeometry(.018,.05,5),.075,.465,0))}
+   else if(i===2){const s=M(C(.075,.075,.016,10),-.07,.19,.02);s.rotation.z=Math.PI/2;s.scale.set(1,1,1.15);b.add(s)}
+   else if(i===3){b.add(M(B(.014,.15,.008),.075,.22,.03),M(B(.05,.012,.012),.075,.15,.03))}
+   else{const w=M(new THREE.TorusGeometry(.11,.007,4,12,Math.PI),-.06,.2,0);w.rotation.z=Math.PI/2;b.add(w)}
+  }
+  f.userData.b=b;P.add(f);figs.push(f);
+ }
+ let fire=null,std=null;
+ if(camp){
+  fire=new THREE.Group();const lm=new THREE.MeshStandardMaterial({color:0x5a3a20,roughness:.9});
+  const l1=M(B(.13,.022,.022),0,.011,0,lm),l2=M(B(.13,.022,.022),0,.011,0,lm);l1.rotation.y=.7;l2.rotation.y=-.7;
+  const fm=new THREE.MeshBasicMaterial({color:0xf08a24}),fm2=new THREE.MeshBasicMaterial({color:0xffd45a});
+  const f1=new THREE.Mesh(new THREE.ConeGeometry(.04,.13,6).translate(0,.065,0),fm),f2=new THREE.Mesh(new THREE.ConeGeometry(.022,.08,6).translate(0,.04,0),fm2);f1.position.y=f2.position.y=.015;
+  const gl=new THREE.Mesh(new THREE.CircleGeometry(.32,24).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0xffa040,transparent:true,opacity:.28,depthWrite:false,blending:THREE.AdditiveBlending}));gl.position.y=.006;
+  fire.add(l1,l2,f1,f2,gl);fire.userData={f1,f2,gl};fire.position.set(0,0,.1);fire.scale.setScalar(1.4);P.add(fire);
+  std=banner(.5);std.position.set(-.36,0,-.12);P.add(std);
+ }
+ // a tall standard shows where buildings or trees would hide the band
+ const tall=banner(1);tall.position.set(.42,0,.45);P.add(tall);
+ T3.pf={figs,fire,std,tall};
+}
+function party3(t,now){
+ if(!animParty)t=0;
+ const P=T3.party;if(!party.k||!inb(...pk(party.k))){P.visible=false;return}
+ P.visible=true;if(T3.pkey!==party.n+'|'+party.camp)buildParty3();if(T3.pcol!==party.color){T3.pmat.color.set(party.color);T3.pcol=party.color}
+ trackParty(now);
+ const{figs,fire,std,tall}=T3.pf,n=party.n,camp=party.camp,p=marchP(now),mv=p<1;if(!mv)pm.from='';
+ const gh=k=>T3.hgt[k]??.5,[x1,z1]=P3(...pk(party.k));let x=x1,z=z1,y=gh(party.k);
+ if(mv){const[x0,z0]=P3(...pk(pm.from)),e=easeIO(p);x=x0+(x1-x0)*e;z=z0+(z1-z0)*e;y=gh(pm.from)+(y-gh(pm.from))*e}
+ P.position.set(x,y-.01,z);
+ const tp=(T3.top&&T3.top[party.k])||gh(party.k),hid=!mv&&tp-gh(party.k)>=.12;
+ tall.visible=hid;if(hid){const h=Math.min(tp-gh(party.k)+.2,1.1);tall.userData.pole.scale.y=h;tall.userData.fl.position.y=h-.05}
+ const face=camp?0:pm.dir;
+ figs.forEach((f,i)=>{const[ox,oy]=pSlot(i,n,camp),b=f.userData.b,ph=i*1.7;f.position.set(ox,0,oy);
+  f.rotation.y=camp?Math.atan2(-ox,.1-oy):face;b.position.y=0;b.rotation.set(0,0,0);
+  if(!animParty)return;
+  if(mv){const s=t*8.5+i*1.3;b.position.y=Math.abs(Math.sin(s))*.035;b.rotation.x=.12;b.rotation.z=Math.sin(s)*.06}
+  else if(camp){b.position.y=(.5+.5*Math.sin(t*1.5+ph))*.004;b.rotation.x=Math.sin(t*1.5+ph)*.04}
+  else{const s=t*2.3+ph;b.position.y=(.5+.5*Math.sin(s))*.008;b.rotation.y=Math.sin(t*.6+ph)*.12;b.rotation.z=Math.sin(s)*.02}});
+ const sway=animParty?Math.sin(t*1.4)*.25:0;
+ for(const s of [std,tall,figs[0]?.userData.b.children.find(c=>c.userData.fl)])if(s)s.userData.fl.rotation.y=-.3+sway;
+ if(fire&&animParty){const u=fire.userData,k=1+.15*Math.sin(t*9)+.08*Math.sin(t*13.7);u.f1.scale.set(1+.06*Math.sin(t*11),k,1+.06*Math.sin(t*11));u.f2.scale.y=1+.2*Math.sin(t*12.3+1);u.gl.material.opacity=.24+.07*Math.sin(t*7.3)}
+}
 // 3D pings: a column of light with rings rippling out over the hex
 function pings3(t){
  if(!T3.pingG){T3.pingG=new THREE.Group();T3.scene.add(T3.pingG);T3.pingGeo={ring:new THREE.TorusGeometry(.8,.045,6,6).rotateX(Math.PI/2).rotateY(Math.PI/6),beam:new THREE.CylinderGeometry(.07,.07,1,8,1,true).translate(0,.5,0)}}
@@ -1215,13 +1344,9 @@ function pings3(t){
 }
 function loop3(){
  if(!mode3||!T3){raf3=0;return}
- const{cam,o,party:pt,ring,renderer,scene}=T3,t=performance.now()/1000;
+ const{cam,o,ring,renderer,scene}=T3,t=performance.now()/1000;
  cam.position.set(o.tx+o.dist*Math.sin(o.ph)*Math.sin(o.th),o.dist*Math.cos(o.ph),o.tz+o.dist*Math.sin(o.ph)*Math.cos(o.th));cam.lookAt(o.tx,0,o.tz);
- const still=RM.matches;
- if(party.k&&inb(...pk(party.k))){const[c,r]=pk(party.k),[x,z]=P3(c,r);pt.visible=true;if(!T3.pk)partyKit();
-  if(T3.camp){const g=T3.hgt[party.k]??.5,tp=(T3.top&&T3.top[party.k])||g,open=tp-g<.12;T3.camp.visible=open;T3.std.visible=!open;pt.rotation.y=0;
-   pt.position.set(x,g-.01,z);if(!open){const u=T3.std.userData,h=Math.min(tp-g+.15,1.05);u.pole.scale.y=h;u.fl.position.y=h-.05;u.fl.rotation.y=-.5+(still?0:Math.sin(t*.9)*.25)}}
-  else{pt.position.set(x,((T3.top&&T3.top[party.k])||T3.hgt[party.k]||.5)+.15+(still?0:Math.sin(t*2)*.06),z);pt.rotation.y=still?0:t*.6}}else pt.visible=false;
+ party3(t,performance.now());
  pings3(t);
  if(T3.uni){T3.uni.uTime.value=t;if(T3.uni.uSel){const sp=sel&&inb(...pk(sel))?pk(sel):[-9,-9];T3.uni.uSel.value.set(sp[0],sp[1])}}
  if(!T3.terrain&&!T3.selShader&&sel&&inb(...pk(sel))){const[c,r]=pk(sel),[x,z]=P3(c,r);ring.visible=true;ring.position.set(x,(T3.hgt[sel]||.5)+.03,z)}else ring.visible=false;
@@ -1293,7 +1418,7 @@ refresh();
  const ok=m=>{if(!m.fromCache){clearTimeout(T);if(errMsg.startsWith('Can’t reach'))errMsg='';ready=true;status();render()}};
  const onE=e=>{clearTimeout(T);errMsg=e?.code==='revoked'?'Access to this map changed. Reload to continue.':'The map could not be loaded ('+(e?.code||'error')+').';status()};
  db.doc('map/cfg').onSnapshot(s=>{if(s.exists&&!cfgDirty&&!cfgBusy&&!dlg.open){cfg=clean(s.data());applyRole();renderTools();render();if(!editing())renderInsp()}ok(s.metadata)},onE);
- db.doc('map/party').onSnapshot(s=>{if(!partyDirty&&!partyBusy){party=s.exists?cleanParty(s.data()):{k:'',trail:[]};render();setTimeout(centreParty,50)}},onE);
+ db.doc('map/party').onSnapshot(s=>{if(!partyDirty&&!partyBusy){party=cleanParty(s.exists?s.data():null);render();setTimeout(centreParty,50)}},onE);
  db.collection(isGM?'gm':'pub').onSnapshot(q=>{
   for(const ch of q.docChanges()){const k=ch.doc.id;if(dirty.has(k)||writing.has(k))continue;if(ch.type==='removed')delete H[k];else{const d=cleanHex(ch.doc.data());if(d)H[k]=d}}
   render();tick();if(sel&&!editing())renderInsp();ok(q.metadata);if(!q.metadata.fromCache)resync();
